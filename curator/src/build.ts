@@ -152,6 +152,25 @@ async function resolveValid(
   return resolved
 }
 
+/** Resolve identifiers concurrently, preserving order, with a small pool. */
+async function resolveMany(
+  ctx: ResolveContext,
+  identifiers: string[],
+  fallbackTier: Tier,
+): Promise<(ResolvedItem | undefined)[]> {
+  const results: (ResolvedItem | undefined)[] = new Array(identifiers.length)
+  let cursor = 0
+  const worker = async () => {
+    while (cursor < identifiers.length) {
+      const i = cursor++
+      results[i] = await resolveValid(ctx, identifiers[i], fallbackTier)
+    }
+  }
+  const n = Math.max(1, Math.min(ctx.cfg.concurrency, identifiers.length))
+  await Promise.all(Array.from({ length: n }, worker))
+  return results
+}
+
 export async function buildSchedule(
   cfg: CuratorConfig,
   opts: BuildOptions,
@@ -179,14 +198,15 @@ export async function buildSchedule(
 
     const plan = planChannelIdentifiers(def, candidates, usedIds, globalExclude, maxItems)
 
+    const resolvedAll = await resolveMany(ctx, plan, def.tier as Tier)
     const items: ScheduleItem[] = []
-    for (const identifier of plan) {
-      const resolved = await resolveValid(ctx, identifier, def.tier as Tier)
-      if (!resolved) continue
+    plan.forEach((identifier, i) => {
+      const resolved = resolvedAll[i]
+      if (!resolved) return
       items.push(toScheduleItem(resolved))
       usedIds.add(identifier)
       log(`  + ${items.length.toString().padStart(2)}  ${resolved.durationSec}s  ${resolved.title}`)
-    }
+    })
 
     const finalItems = withBreaks(items, def.breaks, def.tier as Tier, def.id)
 

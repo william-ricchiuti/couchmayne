@@ -1,5 +1,16 @@
 import type { Tier } from '@retro-tv/schedule'
 
+// RETRO TV channel lineup.
+//
+// Curation is editorial: `include` pins exact archive.org identifiers in
+// playback order; `search` autofills the rest up to `maxItems`; `exclude`
+// (channel) and the global `exclude` ban identifiers; `breaks` inserts
+// interstitial cards every N programs.
+//
+// Loop depth = number of items × their durations. Block channels repeat
+// quickly on purpose; network channels have a high `maxItems` so they take
+// days to cycle. Raise `maxItems` to deepen a channel.
+
 export interface ChannelDef {
   id: string
   name: string
@@ -7,10 +18,7 @@ export interface ChannelDef {
   number: number
   tier: Tier
   description: string
-  /**
-   * Exact archive.org identifiers, in playback order. Always resolved first;
-   * if this list alone reaches `maxItems`, no search fill happens.
-   */
+  /** Exact archive.org identifiers, in playback order. */
   include?: string[]
   /** Identifiers to always skip for this channel. */
   exclude?: string[]
@@ -30,76 +38,304 @@ export interface ChannelDef {
 }
 
 export interface CuratorConfig {
-  /** archive.org advancedsearch rows per channel query. */
   searchRows: number
   defaultMaxItems: number
-  /** Minimum acceptable program length in seconds. */
   minDurationSec: number
-  /** Maximum acceptable program length in seconds. */
   maxDurationSec: number
   /** Milliseconds to wait between metadata requests (be nice to archive.org). */
   requestDelayMs: number
+  /** Concurrent metadata fetches per channel. */
+  concurrency: number
   /** Global ban-list of identifiers, applied to every channel. */
   exclude?: string[]
   channels: ChannelDef[]
 }
 
 export const config: CuratorConfig = {
-  searchRows: 100,
-  defaultMaxItems: 25,
+  searchRows: 60,
+  defaultMaxItems: 30,
   minDurationSec: 60,
   maxDurationSec: 4 * 60 * 60,
-  requestDelayMs: 250,
+  requestDelayMs: 100,
+  concurrency: 6,
   exclude: [],
   channels: [
+    // ---- Tentpoles ----
     {
       id: 'prelinger',
       name: 'Prelinger Archives',
       number: 2,
       tier: 'clean',
       description: 'Vintage industrial, educational and ephemeral films.',
-      search: {
-        query: 'collection:prelinger AND mediatype:movies',
-        sort: 'downloads desc',
-      },
+      search: { query: 'collection:prelinger AND mediatype:movies', sort: 'downloads desc' },
+      maxItems: 60,
     },
     {
-      id: 'feature-films',
-      name: 'Public Domain Movies',
+      id: 'saturday-morning',
+      name: 'Saturday Morning Cartoons',
       number: 3,
       tier: 'clean',
-      description: 'Feature films in the public domain.',
-      search: {
-        query: 'collection:feature_films AND mediatype:movies AND licenseurl:*',
-        sort: 'downloads desc',
-      },
+      description: 'A looping block of public-domain cartoons, all day every day.',
+      search: { query: 'collection:classic_cartoons AND mediatype:movies' },
+      maxItems: 20,
+      breaks: { every: 4 },
     },
+    {
+      id: 'public-access',
+      name: 'Public Access',
+      number: 4,
+      tier: 'grey',
+      description: 'Found footage, cable access and community television oddities.',
+      search: { query: 'collection:television AND mediatype:movies AND subject:"public access"' },
+    },
+    {
+      id: 'creature-features',
+      name: 'Creature Features',
+      number: 5,
+      tier: 'clean',
+      description: 'Horror, monster and sci-fi movies, mostly public domain.',
+      search: { query: 'collection:feature_films AND mediatype:movies AND subject:horror' },
+    },
+    {
+      id: 'christmas',
+      name: 'Christmas',
+      number: 6,
+      tier: 'grey',
+      description: 'Holiday specials and films, year-round.',
+      search: { query: 'mediatype:movies AND subject:christmas' },
+      maxItems: 20,
+      breaks: { every: 3, label: 'HOLIDAY CARD' },
+    },
+    {
+      id: 'halloween',
+      name: 'Halloween',
+      number: 7,
+      tier: 'grey',
+      description: 'Halloween specials and spooky shorts, year-round.',
+      search: { query: 'mediatype:movies AND subject:halloween' },
+      maxItems: 20,
+      breaks: { every: 3, label: 'HOLIDAY CARD' },
+    },
+
+    // ---- Cartoons & movies ----
     {
       id: 'classic-cartoons',
       name: 'Classic Cartoons',
-      number: 4,
+      number: 8,
       tier: 'clean',
-      description: 'Betty Boop, Popeye and other public-domain shorts.',
+      description: 'Betty Boop, Popeye, Felix and other public-domain shorts.',
       search: { query: 'collection:classic_cartoons AND mediatype:movies' },
     },
     {
       id: 'nasa',
       name: 'NASA',
-      number: 5,
+      number: 9,
       tier: 'clean',
       description: 'Public-domain spaceflight and science footage.',
-      search: {
-        query: 'collection:nasa AND mediatype:movies',
-        sort: 'downloads desc',
-      },
+      search: { query: 'collection:nasa AND mediatype:movies', sort: 'downloads desc' },
+    },
+    {
+      id: 'sci-fi',
+      name: 'Sci-Fi Cinema',
+      number: 10,
+      tier: 'clean',
+      description: 'Classic science-fiction feature films.',
+      search: { query: 'collection:feature_films AND mediatype:movies AND subject:"science fiction"' },
+    },
+    {
+      id: 'film-noir',
+      name: 'Film Noir',
+      number: 11,
+      tier: 'clean',
+      description: 'Crime, shadows and double-crosses.',
+      search: { query: 'collection:feature_films AND mediatype:movies AND subject:"film noir"' },
+    },
+    {
+      id: 'comedy-classics',
+      name: 'Comedy Classics',
+      number: 12,
+      tier: 'clean',
+      description: 'Keaton, Chaplin, Laurel & Hardy, the Three Stooges and more.',
+      search: { query: 'collection:feature_films AND mediatype:movies AND subject:comedy' },
+    },
+    {
+      id: 'westerns',
+      name: 'Westerns',
+      number: 13,
+      tier: 'clean',
+      description: 'Public-domain oaters and frontier films.',
+      search: { query: 'collection:feature_films AND mediatype:movies AND subject:western' },
+    },
+    {
+      id: 'cult-b',
+      name: 'Cult & B-Movies',
+      number: 14,
+      tier: 'grey',
+      description: 'Exploitation, grindhouse and gloriously bad movies.',
+      search: { query: 'collection:feature_films AND mediatype:movies AND (subject:exploitation OR subject:cult)' },
+    },
+    {
+      id: 'retro-toons',
+      name: 'Retro Toons',
+      number: 15,
+      tier: 'grey',
+      description: 'Looney-era theatrical cartoons.',
+      search: { query: 'mediatype:movies AND (subject:looney OR subject:"merrie melodies")' },
+    },
+
+    // ---- TV blocks ----
+    {
+      id: 'classic-tv',
+      name: 'Classic TV Drama',
+      number: 16,
+      tier: 'grey',
+      description: 'Early television drama and anthology episodes.',
+      search: { query: 'collection:television AND mediatype:movies AND (subject:dragnet OR subject:bonanza OR subject:"lone ranger")' },
+    },
+    {
+      id: 'game-shows',
+      name: 'Game Show Network',
+      number: 17,
+      tier: 'grey',
+      description: 'Retro game shows and panel shows.',
+      search: { query: 'collection:television AND mediatype:movies AND subject:"game show"' },
+    },
+    {
+      id: 'retro-sports',
+      name: 'Retro Sports',
+      number: 18,
+      tier: 'grey',
+      description: 'Old broadcasts and classic sports footage.',
+      search: { query: 'mediatype:movies AND subject:sports' },
+    },
+    {
+      id: 'late-night',
+      name: 'Late Night',
+      number: 19,
+      tier: 'grey',
+      description: 'Talk shows and late-night oddities.',
+      search: { query: 'collection:television AND mediatype:movies AND (subject:"late night" OR subject:talk)' },
+      maxItems: 20,
+    },
+    {
+      id: 'toonami-anime',
+      name: 'Toonami / Anime',
+      number: 20,
+      tier: 'grey',
+      description: 'Anime and toon-style animation blocks.',
+      search: { query: 'mediatype:movies AND subject:anime' },
+    },
+
+    // ---- Educational & documentary ----
+    {
+      id: 'nature',
+      name: 'Nature & Wildlife',
+      number: 21,
+      tier: 'clean',
+      description: 'Nature and wildlife documentaries and travelogues.',
+      search: { query: 'collection:prelinger AND mediatype:movies AND subject:nature' },
+    },
+    {
+      id: 'newsreels',
+      name: 'Newsreels & History',
+      number: 22,
+      tier: 'clean',
+      description: 'Historical newsreels and documentary footage.',
+      search: { query: 'mediatype:movies AND subject:newsreel' },
+    },
+    {
+      id: 'avgeeks',
+      name: 'AV Geeks',
+      number: 23,
+      tier: 'clean',
+      description: 'Classroom films and educational shorts.',
+      search: { query: 'collection:avgeeks AND mediatype:movies' },
+    },
+    // ---- Weird & oddities ----
+    {
+      id: 'local-news',
+      name: 'Local News & Weather',
+      number: 24,
+      tier: 'grey',
+      description: 'Small-town news, weather and broadcast oddities.',
+      search: { query: 'collection:television AND mediatype:movies AND subject:"local news"' },
+    },
+    {
+      id: 'vhs-oddities',
+      name: 'VHS Oddities',
+      number: 25,
+      tier: 'grey',
+      description: 'Training videos, PSAs, infomercials and ephemera.',
+      search: { query: 'collection:television AND mediatype:movies AND (subject:training OR subject:psa)' },
+    },
+    {
+      id: 'commercials',
+      name: 'Classic Commercials',
+      number: 26,
+      tier: 'grey',
+      description: 'Vintage advertising and commercial breaks.',
+      search: { query: 'mediatype:movies AND subject:commercial' },
+    },
+    {
+      id: 'home-movies',
+      name: 'Home Movies',
+      number: 27,
+      tier: 'grey',
+      description: 'Amateur film and family home movies.',
+      search: { query: 'mediatype:movies AND subject:"home movie"' },
+    },
+
+    // ---- Government, tech & early computer ----
+    {
+      id: 'government-military',
+      name: 'Government & Military',
+      number: 28,
+      tier: 'clean',
+      description: 'Public-domain government and military training films.',
+      search: { query: 'collection:prelinger AND mediatype:movies AND subject:military' },
+    },
+    {
+      id: 'early-cgi',
+      name: 'Early CGI',
+      number: 29,
+      tier: 'clean',
+      description: 'Early computer graphics and animation demos.',
+      search: { query: 'mediatype:movies AND (subject:computer OR subject:animation)' },
     },
     {
       id: 'computer-chronicles',
       name: 'Computer Chronicles',
-      number: 6,
+      number: 30,
       tier: 'grey',
-      description: 'Early personal-computing television (grey-tier demo channel).',
+      description: 'Early personal-computing television.',
       search: { query: 'collection:computerchronicles AND mediatype:movies' },
+    },
+
+    // ---- Lifestyle ----
+    {
+      id: 'cooking',
+      name: 'Cooking',
+      number: 31,
+      tier: 'grey',
+      description: 'Vintage cooking shows and kitchen instruction.',
+      search: { query: 'mediatype:movies AND (subject:cooking OR subject:cookery)' },
+    },
+    {
+      id: 'aerobics',
+      name: '80s Aerobics',
+      number: 32,
+      tier: 'grey',
+      description: 'Leg warmers, leotards and vintage exercise videos.',
+      search: { query: 'mediatype:movies AND (subject:aerobics OR subject:exercise)' },
+      maxItems: 20,
+    },
+    {
+      id: 'travel',
+      name: 'Travel & Tourism',
+      number: 33,
+      tier: 'clean',
+      description: 'Mid-century travelogues and tourism films.',
+      search: { query: 'mediatype:movies AND (subject:travel OR subject:travelogue)' },
     },
   ],
 }
