@@ -1,11 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Channel } from '@retro-tv/schedule'
 import { nowPlaying } from '@retro-tv/schedule'
+import type { PictureMode } from '../hooks/usePictureMode'
+import { useNoise, useStaticBurst } from '../effects/useFx'
+import { useTunerSound } from '../effects/useTunerSound'
+import { Osd } from './Osd'
 
 interface PlayerProps {
   channel: Channel | null
   epoch: number
   nowSec: number
+  mode: PictureMode
+  osd: boolean
+  onCycleMode: () => void
+  onToggleOsd: () => void
 }
 
 function formatRemaining(sec: number): string {
@@ -17,12 +25,37 @@ function formatRemaining(sec: number): string {
   return `${m}:${String(ss).padStart(2, '0')}`
 }
 
-export function Player({ channel, epoch, nowSec }: PlayerProps) {
+export function Player({
+  channel,
+  epoch,
+  nowSec,
+  mode,
+  osd,
+  onCycleMode,
+  onToggleOsd,
+}: PlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
+  const noiseRef = useRef<HTMLCanvasElement>(null)
+  const staticRef = useRef<HTMLCanvasElement>(null)
   const loadedIdRef = useRef<string | null>(null)
+  const firstChannelRef = useRef(true)
+  const playClick = useTunerSound()
   const [status, setStatus] = useState<'loading' | 'playing' | 'idle'>('idle')
 
   const np = channel ? nowPlaying(channel, epoch, nowSec) : null
+  const crt = mode === 'crt' || mode === 'crt-vhs'
+  const vhs = mode === 'vhs' || mode === 'crt-vhs'
+
+  useNoise(noiseRef, vhs)
+  useStaticBurst(staticRef, channel?.id ?? null)
+
+  useEffect(() => {
+    if (firstChannelRef.current) {
+      firstChannelRef.current = false
+      return
+    }
+    playClick()
+  }, [channel?.id, playClick])
 
   useEffect(() => {
     if (!channel) {
@@ -49,7 +82,6 @@ export function Player({ channel, epoch, nowSec }: PlayerProps) {
       return
     }
 
-    // Only (re)load when the program changes; otherwise let it play on.
     if (loadedIdRef.current === np.item.id) return
 
     loadedIdRef.current = np.item.id
@@ -98,22 +130,34 @@ export function Player({ channel, epoch, nowSec }: PlayerProps) {
     )
   }
 
+  const playerClass = 'player' + (crt ? ' crt-on' : '') + (vhs ? ' vhs-on' : '')
+
   return (
-    <section className="player">
-      {np?.item.kind === 'break' ? (
-        <div className="break-card">
-          <div className="break-label">SHORT BREAK</div>
-          <div className="break-title">{np.item.title}</div>
-        </div>
-      ) : (
-        <video
-          ref={videoRef}
-          className="video"
-          controls
-          playsInline
-          poster={np?.item.posterUrl}
-        />
-      )}
+    <section className={playerClass}>
+      <div className="screen">
+        {np?.item.kind === 'break' ? (
+          <div className="break-card">
+            <div className="break-label">SHORT BREAK</div>
+            <div className="break-title">{np.item.title}</div>
+          </div>
+        ) : (
+          <video
+            ref={videoRef}
+            className="video"
+            controls
+            playsInline
+            poster={np?.item.posterUrl}
+          />
+        )}
+
+        <div className="fx scanlines" aria-hidden />
+        <div className="fx grille" aria-hidden />
+        <div className="fx vignette" aria-hidden />
+        <div className="fx flicker" aria-hidden />
+        <canvas ref={noiseRef} className="fx noise" width={640} height={360} aria-hidden />
+        <canvas ref={staticRef} className="fx static" width={640} height={360} aria-hidden />
+        {osd && <Osd nowSec={nowSec} />}
+      </div>
 
       <div className="now-banner">
         <span className="live-dot" aria-hidden>
@@ -147,6 +191,14 @@ export function Player({ channel, epoch, nowSec }: PlayerProps) {
         <span>·</span>
         <span>{np ? formatRemaining(np.remainingSec) : ''} left</span>
         {status === 'loading' && <span className="loading-tag">buffering…</span>}
+      </div>
+      <div className="fx-controls">
+        <button className="fx-btn" onClick={onCycleMode} title="Cycle picture mode">
+          picture: {mode}
+        </button>
+        <button className="fx-btn" onClick={onToggleOsd} title="Toggle VCR on-screen display">
+          osd: {osd ? 'on' : 'off'}
+        </button>
       </div>
     </section>
   )

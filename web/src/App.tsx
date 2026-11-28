@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Channel, ScheduleDoc } from '@retro-tv/schedule'
 import { Guide } from './components/Guide'
 import { EpgGrid } from './components/EpgGrid'
 import { Player } from './components/Player'
+import { useOsd, usePictureMode } from './hooks/usePictureMode'
 
 const DATA_URL = '/data/channels.json'
 const SHOW_GREY_KEY = 'retro-tv-show-grey'
@@ -44,6 +45,8 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [view, setView] = useState<'now' | 'guide'>('now')
   const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000))
+  const { mode, cycle } = usePictureMode()
+  const { osd, toggle: toggleOsd } = useOsd()
 
   useEffect(() => {
     const id = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000)
@@ -67,6 +70,41 @@ export default function App() {
     setView('now')
   }, [])
 
+  const channels: Channel[] = useMemo(
+    () => (doc ? (showGrey ? doc.channels : doc.channels.filter((c) => c.tier === 'clean')) : []),
+    [doc, showGrey],
+  )
+
+  const selected = channels.find((c) => c.id === selectedId) ?? channels[0] ?? null
+
+  // Number-key channel entry (like a cable box): type a channel number to jump.
+  useEffect(() => {
+    let buf = ''
+    let timer: number | undefined
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (!/^\d$/.test(e.key)) return
+      buf += e.key
+      if (buf.length > 3) buf = buf.slice(1)
+      const n = Number.parseInt(buf, 10)
+      const ch = channels.find((c) => c.number === n)
+      if (ch) {
+        tuneTo(ch.id)
+        buf = ''
+        return
+      }
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        buf = ''
+      }, 1200)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.clearTimeout(timer)
+    }
+  }, [channels, tuneTo])
+
   if (error) {
     return (
       <div className="boot">
@@ -85,12 +123,6 @@ export default function App() {
       </div>
     )
   }
-
-  const channels: Channel[] = showGrey
-    ? doc.channels
-    : doc.channels.filter((c) => c.tier === 'clean')
-
-  const selected = channels.find((c) => c.id === selectedId) ?? channels[0] ?? null
 
   const clock = new Date(nowSec * 1000).toLocaleTimeString([], {
     hour12: false,
@@ -147,7 +179,15 @@ export default function App() {
             selectedId={selected?.id ?? null}
             onSelect={setSelectedId}
           />
-          <Player channel={selected} epoch={doc.epoch} nowSec={nowSec} />
+          <Player
+            channel={selected}
+            epoch={doc.epoch}
+            nowSec={nowSec}
+            mode={mode}
+            osd={osd}
+            onCycleMode={cycle}
+            onToggleOsd={toggleOsd}
+          />
         </div>
       )}
 
