@@ -12,7 +12,7 @@
     "build:schedule": "npm run build -w schedule",
     "curate": "npm run build:schedule && npm run start -w curator",
     "monitor": "npm run build:schedule && npm run monitor -w curator",
-    "test": "npm run test -w schedule",
+    "test": "npm run test -w schedule && npm run test -w curator",
     "dev": "npm run dev -w web",
     "build": "npm run build:schedule && npm run build -w web",
     "preview": "npm run preview -w web"

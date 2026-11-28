@@ -45,6 +45,67 @@ function toScheduleItem(r: ResolvedItem): ScheduleItem {
   }
 }
 
+/**
+ * Decide, purely, which identifiers a channel should try to resolve and in
+ * what order: explicit `include` first (in order), then search `candidates`
+ * to fill up to `maxItems`. Skips banned and already-used identifiers.
+ */
+export function planChannelIdentifiers(
+  def: Pick<ChannelDef, 'include' | 'exclude'>,
+  candidates: string[],
+  usedIds: ReadonlySet<string>,
+  globalExclude: ReadonlySet<string>,
+  maxItems: number,
+): string[] {
+  const banned = new Set<string>([...globalExclude, ...(def.exclude ?? [])])
+  const seen = new Set<string>(usedIds)
+  const out: string[] = []
+
+  for (const id of def.include ?? []) {
+    if (banned.has(id) || seen.has(id)) continue
+    out.push(id)
+    seen.add(id)
+  }
+
+  for (const id of candidates) {
+    if (out.length >= maxItems) break
+    if (banned.has(id) || seen.has(id)) continue
+    out.push(id)
+    seen.add(id)
+  }
+
+  return out
+}
+
+/** Insert interstitial break items after every N programs (not after the last). */
+export function withBreaks(
+  items: ScheduleItem[],
+  breaks: ChannelDef['breaks'],
+  tier: Tier,
+  channelId: string,
+): ScheduleItem[] {
+  if (!breaks) return items
+  const every = breaks.every ?? 5
+  const label = breaks.label ?? 'SHORT BREAK'
+  const durationSec = breaks.durationSec ?? 20
+  if (every <= 0) return items
+
+  const out: ScheduleItem[] = []
+  for (let i = 0; i < items.length; i++) {
+    out.push(items[i])
+    if ((i + 1) % every === 0 && i + 1 < items.length) {
+      out.push({
+        kind: 'break',
+        id: `${channelId}-break-${i + 1}`,
+        title: label,
+        durationSec,
+        tier,
+      })
+    }
+  }
+  return out
+}
+
 export interface BuildOptions {
   cacheDir: string
   useCache: boolean
@@ -55,51 +116,79 @@ export interface BuildOptions {
   onProgress?: (message: string) => void
 }
 
+interface ResolveContext {
+  cache: Cache
+  useCache: boolean
+  cfg: CuratorConfig
+  log: (m: string) => void
+}
+
+async function resolveValid(
+  ctx: ResolveContext,
+  identifier: string,
+  fallbackTier: Tier,
+): Promise<ResolvedItem | undefined> {
+  const cacheKey = `item-${identifier}`
+  let resolved: ResolvedItem | undefined = ctx.useCache
+    ? ctx.cache.get<ResolvedItem>(cacheKey)
+    : undefined
+
+  if (!resolved) {
+    try {
+      resolved = await resolveItem(identifier, fallbackTier)
+      ctx.cache.set(cacheKey, resolved)
+    } catch (err) {
+      ctx.log(`  ! ${identifier}: ${(err as Error).message}`)
+      await sleep(ctx.cfg.requestDelayMs)
+      return undefined
+    }
+    await sleep(ctx.cfg.requestDelayMs)
+  }
+
+  if (!resolved.mp4Url) return undefined
+  if (resolved.durationSec < ctx.cfg.minDurationSec || resolved.durationSec > ctx.cfg.maxDurationSec) {
+    return undefined
+  }
+  return resolved
+}
+
 export async function buildSchedule(
   cfg: CuratorConfig,
   opts: BuildOptions,
 ): Promise<ScheduleDoc> {
   const cache = new Cache(opts.cacheDir)
   const log = opts.onProgress ?? (() => {})
+  const ctx: ResolveContext = { cache, useCache: opts.useCache, cfg, log }
 
+  const globalExclude = new Set(cfg.exclude ?? [])
+  const usedIds = new Set<string>()
   const channels: Channel[] = []
 
   for (const def of cfg.channels) {
     if (opts.onlyChannels.length > 0 && !opts.onlyChannels.includes(def.id)) continue
-    log(`\n[${def.name}] searching...`)
-    const found = await searchIdentifiers(def.search.query, {
-      rows: cfg.searchRows,
-      sort: def.search.sort,
-    })
-    log(`  ${found.length} candidates`)
-
+    log(`\n[${def.name}]`)
     const maxItems = def.maxItems ?? cfg.defaultMaxItems
+
+    const candidates = def.search?.query
+      ? (await searchIdentifiers(def.search.query, {
+          rows: cfg.searchRows,
+          sort: def.search.sort,
+        })).map((r) => r.identifier)
+      : []
+    log(`  ${candidates.length} candidates`)
+
+    const plan = planChannelIdentifiers(def, candidates, usedIds, globalExclude, maxItems)
+
     const items: ScheduleItem[] = []
-
-    for (const { identifier } of found) {
-      if (items.length >= maxItems) break
-
-      const cacheKey = `item-${identifier}`
-      let resolved: ResolvedItem | undefined = opts.useCache ? cache.get<ResolvedItem>(cacheKey) : undefined
-
-      if (!resolved) {
-        try {
-          resolved = await resolveItem(identifier, def.tier as Tier)
-          cache.set(cacheKey, resolved)
-        } catch (err) {
-          log(`  ! ${identifier}: ${(err as Error).message}`)
-          await sleep(cfg.requestDelayMs)
-          continue
-        }
-        await sleep(cfg.requestDelayMs)
-      }
-
-      if (!resolved.mp4Url) continue
-      if (resolved.durationSec < cfg.minDurationSec || resolved.durationSec > cfg.maxDurationSec) continue
-
+    for (const identifier of plan) {
+      const resolved = await resolveValid(ctx, identifier, def.tier as Tier)
+      if (!resolved) continue
       items.push(toScheduleItem(resolved))
+      usedIds.add(identifier)
       log(`  + ${items.length.toString().padStart(2)}  ${resolved.durationSec}s  ${resolved.title}`)
     }
+
+    const finalItems = withBreaks(items, def.breaks, def.tier as Tier, def.id)
 
     channels.push({
       id: def.id,
@@ -107,9 +196,9 @@ export async function buildSchedule(
       number: def.number,
       tier: def.tier,
       description: def.description,
-      items,
-      sourceQuery: def.search.query,
-      sourceSort: def.search.sort,
+      items: finalItems,
+      sourceQuery: def.search?.query,
+      sourceSort: def.search?.sort,
     })
   }
 

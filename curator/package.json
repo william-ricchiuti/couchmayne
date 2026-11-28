@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "tsx src/index.ts",
-    "monitor": "tsx src/monitor.ts"
+    "monitor": "tsx src/monitor.ts",
+    "test": "tsx --test src/*.test.ts"
   },
   "dependencies": {
     "@retro-tv/schedule": "*"
