@@ -6,6 +6,7 @@
   "scripts": {
     "start": "tsx src/index.ts",
     "monitor": "tsx src/monitor.ts",
+    "candidates": "tsx src/candidates.ts",
     "test": "tsx --test src/*.test.ts"
   },
   "dependencies": {
