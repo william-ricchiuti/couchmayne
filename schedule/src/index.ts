@@ -37,6 +37,10 @@ export interface Channel {
   tier: Tier
   description?: string
   items: ScheduleItem[]
+  /** archive.org search query used to source this channel (for re-curation). */
+  sourceQuery?: string
+  /** archive.org search sort used when sourcing this channel. */
+  sourceSort?: string
 }
 
 export interface ScheduleDoc {

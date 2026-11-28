@@ -44,6 +44,8 @@ interface MetadataResponse {
   files?: Array<{ name?: string; format?: string; length?: string | number }>
 }
 
+type ArchiveFile = NonNullable<MetadataResponse['files']>[number]
+
 function toSeconds(value: unknown): number | undefined {
   if (typeof value === 'number') return Math.round(value)
   if (typeof value === 'string') {
@@ -75,7 +77,7 @@ function licenseTier(licenseUrl: string | undefined, fallback: Tier): Tier {
 }
 
 /** Pick the best progressive MP4 from an item's file list. */
-function pickMp4(identifier: string, files: MetadataResponse['files']): (typeof files)[number] | undefined {
+function pickMp4(identifier: string, files: ArchiveFile[] | undefined): ArchiveFile | undefined {
   const mp4s = (files ?? []).filter((f) => (f.name ?? '').toLowerCase().endsWith('.mp4'))
   if (mp4s.length === 0) return undefined
   const exact = mp4s.find((f) => f.name === `${identifier}.mp4`)

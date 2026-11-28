@@ -67,8 +67,14 @@ async function main(): Promise<void> {
   mkdirSync(dirname(args.out), { recursive: true })
   writeFileSync(args.out, JSON.stringify(doc, null, 2) + '\n')
 
+  // Bundled copy for the Roku app (read via pkg:/data/channels.json).
+  const rokuOut = join(repoRoot, 'roku/data/channels.json')
+  mkdirSync(dirname(rokuOut), { recursive: true })
+  writeFileSync(rokuOut, JSON.stringify(doc, null, 2) + '\n')
+
   const totalPrograms = doc.channels.reduce((n, c) => n + c.items.length, 0)
   console.log(`\nWrote ${args.out}`)
+  console.log(`Wrote ${rokuOut}`)
   console.log(
     `${doc.channels.length} channels, ${totalPrograms} programs, epoch ${doc.epoch} (${new Date(doc.epoch * 1000).toISOString()})`,
   )

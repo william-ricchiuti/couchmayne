@@ -57,13 +57,16 @@ Ports needed for Roku (BrightScript), iOS/tvOS (Swift), Android (Kotlin).
 1. ~~Curator~~ (archive.org search + metadata + channels.json)
 2. ~~Schedule engine + tests~~
 3. ~~Web/PWA guide + player~~
-4. Roku app (BrightScript/SceneGraph; `Video` node + ported sync)
-5. Dead-link monitor (cron re-validating archive.org items, auto-swap)
+4. ~~Roku app~~ (BrightScript/SceneGraph; `Video` node + ported sync)
+5. ~~Dead-link monitor~~ (probe + `--fix` auto-replacement)
+6. Mobile native (React Native/Expo or Flutter) — optional, PWA covers basics
 
 ## Notes / risks
 
-- archive.org item availability drifts; the dead-link monitor is required for a
-  service that stays up.
+- archive.org item availability drifts; run `npm run monitor -- --fix` on a
+  schedule (cron) to keep the schedule healthy. `sourceQuery` is persisted in
+  `channels.json` so dead items can be auto-replaced.
 - Seek accuracy: MP4 progressive seeks work cross-device; HLS (hls.js) is the
-  fallback if seeking long files gets slow.
+  fallback if seeking long files gets slow. The Roku app uses `Video.seek`
+  with the same offset.
 - Legal: keep grey content non-default and respond to takedowns.

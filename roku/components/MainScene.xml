@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MainScene" extends="Scene">
+    <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
+    <children>
+        <DataLoader id="loader" />
+        <Video
+            id="video"
+            width="1920"
+            height="1080"
+            translation="[0,0]"
+            enableTrickPlay="false" />
+        <Rectangle
+            id="scrim"
+            width="1920"
+            height="1080"
+            color="0x000000B0" />
+        <Label
+            id="nowTitle"
+            translation="[420,880]"
+            width="1440"
+            color="0xFFFFFF"
+            font="font:LargeSystemFont"
+            text="" />
+        <Label
+            id="nextTitle"
+            translation="[420,940]"
+            width="1440"
+            color="0xAAAAAA"
+            font="font:MediumSystemFont"
+            text="" />
+        <LabelList
+            id="channelList"
+            translation="[40,60]"
+            itemSize="[360,56]"
+            itemSpacing="[0,6]"
+            width="360"
+            height="620" />
+        <Label
+            id="status"
+            translation="[420,880]"
+            width="1200"
+            color="0xCCCCCC"
+            font="font:LargeSystemFont"
+            text="Loading channels..." />
+    </children>
+</component>

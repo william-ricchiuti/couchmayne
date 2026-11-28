@@ -104,6 +104,8 @@ export async function buildSchedule(
       tier: def.tier,
       description: def.description,
       items,
+      sourceQuery: def.search.query,
+      sourceSort: def.search.sort,
     })
   }
 

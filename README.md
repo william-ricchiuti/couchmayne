@@ -17,15 +17,19 @@ without any server-side transcoding. Video streams direct from `archive.org`
 - `schedule/` — pure, dependency-free sync math (`@retro-tv/schedule`). The one
   file to port to BrightScript/Swift/Kotlin later.
 - `curator/` — Node/TS CLI that queries archive.org, resolves metadata +
-  durations, and emits `web/public/data/channels.json`.
+  durations, and emits `channels.json` (web + Roku copies). Includes the
+  dead-link monitor (`monitor.ts`).
 - `web/` — Vite + React + TS guide + player (PWA).
+- `roku/` — SceneGraph/BrightScript channel (surf-the-guide + `Video` player).
 - `data/channels.json` — generated, not committed.
 
 ## Commands
 
 ```bash
 npm install          # install all workspaces
-npm run curate       # build schedule + generate channels.json
+npm run curate       # build schedule + generate channels.json (web + roku)
+npm run monitor      # probe every program for dead links
+npm run monitor -- --fix   # ...and auto-replace dead links by re-curating
 npm test             # run schedule engine tests
 npm run dev          # run the web app (http://localhost:5173)
 npm run build        # typecheck + build web for deploy
