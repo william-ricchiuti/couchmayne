@@ -77,6 +77,19 @@ export function Player({ channel, epoch, nowSec }: PlayerProps) {
     }
   }, [channel, np?.item.id, np?.item.mp4Url, np?.item.kind, np?.offsetSec])
 
+  const startOver = () => {
+    const v = videoRef.current
+    if (!v || !np || np.item.kind !== 'video') return
+    try {
+      v.currentTime = 0
+      void v.play().catch(() => {
+        /* ignore */
+      })
+    } catch {
+      /* ignore */
+    }
+  }
+
   if (!channel) {
     return (
       <section className="player">
@@ -108,13 +121,29 @@ export function Player({ channel, epoch, nowSec }: PlayerProps) {
         </span>
         <span className="live-text">LIVE</span>
         <span className="now-title">{np?.item.title}</span>
+        {np?.item.year && <span className="now-year">{np.item.year}</span>}
+        {np?.item.kind === 'video' && (
+          <button className="start-over" onClick={startOver}>
+            ↺ start over
+          </button>
+        )}
       </div>
       <div className="now-meta">
         <span>{np?.channel.name}</span>
+        {np?.item.decade && (
+          <>
+            <span>·</span>
+            <span>{np.item.decade}</span>
+          </>
+        )}
+        {np?.item.tags?.[0] && (
+          <>
+            <span>·</span>
+            <span>{np.item.tags[0]}</span>
+          </>
+        )}
         <span>·</span>
-        <span>
-          {np ? `up next: ${np.next?.title ?? '—'}` : ''}
-        </span>
+        <span>{np ? `up next: ${np.next?.title ?? '—'}` : ''}</span>
         <span>·</span>
         <span>{np ? formatRemaining(np.remainingSec) : ''} left</span>
         {status === 'loading' && <span className="loading-tag">buffering…</span>}

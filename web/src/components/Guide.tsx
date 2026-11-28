@@ -35,11 +35,16 @@ export function Guide({ channels, epoch, nowSec, selectedId, onSelect }: GuidePr
               </span>
               <span className="chprog">
                 <span className="chnow-label">NOW</span>
-                <span className="chnow">{np.item.title}</span>
+                <span className="chnow">
+                  {np.item.title}
+                  {np.item.year ? ` (${np.item.year})` : ''}
+                </span>
               </span>
               <span className="chprog">
                 <span className="chnow-label">NEXT</span>
-                <span className="chnext">{np.next?.title ?? '—'}</span>
+                <span className="chnext">
+                  {np.next ? `${np.next.title}${np.next.year ? ` (${np.next.year})` : ''}` : '—'}
+                </span>
               </span>
               <span className="progress">
                 <span className="progress-fill" style={{ width: `${pct}%` }} />

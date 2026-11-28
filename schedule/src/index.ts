@@ -27,6 +27,14 @@ export interface ScheduleItem {
   posterUrl?: string
   description?: string
   tier: Tier
+  /** Original year, when known (from archive.org metadata). */
+  year?: number
+  /** Decade label derived from `year`, e.g. "1970s". */
+  decade?: string
+  /** Subject/tags from archive.org metadata. */
+  tags?: string[]
+  /** Raw archive.org date string. */
+  date?: string
 }
 
 export interface Channel {
@@ -142,6 +150,51 @@ export function itemStartSec(channel: Channel, itemIndex: number): number {
     acc += channel.items[i].durationSec
   }
   return acc
+}
+
+export interface Airing {
+  item: ScheduleItem
+  itemIndex: number
+  /** Absolute unix second this airing starts. */
+  startSec: number
+  /** Absolute unix second this airing ends. */
+  endSec: number
+}
+
+/**
+ * All airings of `channel` overlapping the window [fromSec, toSec], in
+ * chronological order. The channel loops forever, so this walks loop
+ * iterations. Deterministic and pure — safe to use for EPG rendering.
+ */
+export function airingsBetween(
+  channel: Channel,
+  epoch: number,
+  fromSec: number,
+  toSec: number,
+  maxResults = 500,
+): Airing[] {
+  const loop = loopLengthSec(channel)
+  if (loop <= 0 || channel.items.length === 0) return []
+
+  const results: Airing[] = []
+  const firstLoop = Math.floor((fromSec - epoch) / loop) - 1
+  const lastLoop = Math.floor((toSec - epoch) / loop) + 1
+
+  for (let k = firstLoop; k <= lastLoop; k++) {
+    const loopStart = epoch + k * loop
+    let acc = 0
+    for (let i = 0; i < channel.items.length; i++) {
+      const item = channel.items[i]
+      const start = loopStart + acc
+      const end = start + item.durationSec
+      if (end > fromSec && start < toSec) {
+        results.push({ item, itemIndex: i, startSec: start, endSec: end })
+        if (results.length >= maxResults) return results
+      }
+      acc += item.durationSec
+    }
+  }
+  return results
 }
 
 export function isScheduleDoc(value: unknown): value is ScheduleDoc {

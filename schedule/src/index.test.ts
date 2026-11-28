@@ -5,6 +5,7 @@ import {
   loopOffsetSec,
   nowPlaying,
   itemStartSec,
+  airingsBetween,
   type Channel,
   type ScheduleItem,
 } from './index.js'
@@ -85,5 +86,49 @@ describe('itemStartSec', () => {
     assert.equal(itemStartSec(c, 0), 0)
     assert.equal(itemStartSec(c, 1), 30)
     assert.equal(itemStartSec(c, 2), 50)
+  })
+})
+
+describe('airingsBetween', () => {
+  it('lists airings fully inside the window', () => {
+    const c = channel('c', [30, 20, 50])
+    const airings = airingsBetween(c, EPOCH, EPOCH, EPOCH + 50)
+    assert.equal(airings.length, 2)
+    assert.equal(airings[0].item.id, 'c-0')
+    assert.equal(airings[0].startSec, EPOCH)
+    assert.equal(airings[0].endSec, EPOCH + 30)
+    assert.equal(airings[1].item.id, 'c-1')
+    assert.equal(airings[1].startSec, EPOCH + 30)
+    assert.equal(airings[1].endSec, EPOCH + 50)
+  })
+
+  it('includes a program that began before the window', () => {
+    const c = channel('c', [30, 20, 50])
+    const airings = airingsBetween(c, EPOCH, EPOCH + 25, EPOCH + 40)
+    assert.equal(airings.length, 2)
+    assert.equal(airings[0].item.id, 'c-0')
+    assert.equal(airings[0].startSec, EPOCH) // still reports true start
+    assert.equal(airings[1].item.id, 'c-1')
+  })
+
+  it('wraps across loop boundaries', () => {
+    const c = channel('c', [30, 20]) // loop = 50
+    const airings = airingsBetween(c, EPOCH, EPOCH + 45, EPOCH + 65)
+    assert.equal(airings.length, 2)
+    assert.equal(airings[0].item.id, 'c-1') // 30..50
+    assert.equal(airings[0].startSec, EPOCH + 30)
+    assert.equal(airings[1].item.id, 'c-0') // 50..80 wrapped
+    assert.equal(airings[1].startSec, EPOCH + 50)
+  })
+
+  it('returns empty for an empty channel', () => {
+    const c = channel('empty', [])
+    assert.deepEqual(airingsBetween(c, EPOCH, EPOCH, EPOCH + 100), [])
+  })
+
+  it('respects maxResults', () => {
+    const c = channel('c', [10, 10, 10]) // loop = 30
+    const airings = airingsBetween(c, EPOCH, EPOCH, EPOCH + 100, 3)
+    assert.equal(airings.length, 3)
   })
 })

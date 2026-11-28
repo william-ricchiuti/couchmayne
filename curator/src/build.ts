@@ -38,6 +38,10 @@ function toScheduleItem(r: ResolvedItem): ScheduleItem {
     posterUrl: r.posterUrl,
     description: r.description,
     tier: r.tier,
+    year: r.year,
+    decade: r.decade,
+    tags: r.tags,
+    date: r.date,
   }
 }
 

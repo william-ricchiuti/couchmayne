@@ -12,6 +12,10 @@ export interface ResolvedItem {
   posterUrl: string
   licenseUrl?: string
   tier: Tier
+  year?: number
+  decade?: string
+  tags?: string[]
+  date?: string
 }
 
 export async function searchIdentifiers(
@@ -76,6 +80,43 @@ function licenseTier(licenseUrl: string | undefined, fallback: Tier): Tier {
   return fallback
 }
 
+function toYear(value: unknown): number | undefined {
+  if (typeof value === 'number') {
+    const n = Math.floor(value)
+    return n >= 1800 && n <= 2100 ? n : undefined
+  }
+  if (typeof value === 'string') {
+    const m = value.match(/(18|19|20)\d{2}/)
+    if (m) {
+      const n = Number.parseInt(m[0], 10)
+      if (n >= 1800 && n <= 2100) return n
+    }
+  }
+  return undefined
+}
+
+function toDecade(year: number | undefined): string | undefined {
+  return year === undefined ? undefined : `${Math.floor(year / 10) * 10}s`
+}
+
+function toTags(value: unknown): string[] | undefined {
+  if (Array.isArray(value)) {
+    const tags = value
+      .filter((v): v is string => typeof v === 'string')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0)
+    return tags.length > 0 ? tags.slice(0, 12) : undefined
+  }
+  if (typeof value === 'string') {
+    const tags = value
+      .split(';')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0)
+    return tags.length > 0 ? tags.slice(0, 12) : undefined
+  }
+  return undefined
+}
+
 /** Pick the best progressive MP4 from an item's file list. */
 function pickMp4(identifier: string, files: ArchiveFile[] | undefined): ArchiveFile | undefined {
   const mp4s = (files ?? []).filter((f) => (f.name ?? '').toLowerCase().endsWith('.mp4'))
@@ -111,6 +152,8 @@ export async function resolveItem(identifier: string, fallbackTier: Tier): Promi
   const title =
     (typeof meta.title === 'string' && meta.title.trim()) || identifier
 
+  const year = toYear(meta.year) ?? toYear(meta.date)
+
   return {
     identifier,
     title,
@@ -121,5 +164,9 @@ export async function resolveItem(identifier: string, fallbackTier: Tier): Promi
     posterUrl: `https://archive.org/services/img/${identifier}`,
     licenseUrl,
     tier: licenseTier(licenseUrl, fallbackTier),
+    year,
+    decade: toDecade(year),
+    tags: toTags(meta.subject),
+    date: typeof meta.date === 'string' ? meta.date : undefined,
   }
 }

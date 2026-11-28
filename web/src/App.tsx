@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Channel, ScheduleDoc } from '@retro-tv/schedule'
 import { Guide } from './components/Guide'
+import { EpgGrid } from './components/EpgGrid'
 import { Player } from './components/Player'
 
 const DATA_URL = '/data/channels.json'
@@ -41,6 +42,7 @@ export default function App() {
     }
   })
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [view, setView] = useState<'now' | 'guide'>('now')
   const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000))
 
   useEffect(() => {
@@ -58,6 +60,11 @@ export default function App() {
       }
       return next
     })
+  }, [])
+
+  const tuneTo = useCallback((id: string) => {
+    setSelectedId(id)
+    setView('now')
   }, [])
 
   if (error) {
@@ -100,6 +107,20 @@ export default function App() {
           <span className="brand-sub">TV</span>
         </div>
         <div className="topbar-right">
+          <div className="view-toggle">
+            <button
+              className={'vt' + (view === 'now' ? ' active' : '')}
+              onClick={() => setView('now')}
+            >
+              Now
+            </button>
+            <button
+              className={'vt' + (view === 'guide' ? ' active' : '')}
+              onClick={() => setView('guide')}
+            >
+              Guide
+            </button>
+          </div>
           <span className="clock">{clock}</span>
           <label className="tier-toggle" title="Show grey-tier channels">
             <input type="checkbox" checked={showGrey} onChange={toggleGrey} />
@@ -108,16 +129,27 @@ export default function App() {
         </div>
       </header>
 
-      <div className="layout">
-        <Guide
-          channels={channels}
-          epoch={doc.epoch}
-          nowSec={nowSec}
-          selectedId={selected?.id ?? null}
-          onSelect={setSelectedId}
-        />
-        <Player channel={selected} epoch={doc.epoch} nowSec={nowSec} />
-      </div>
+      {view === 'guide' ? (
+        <div className="layout-wide">
+          <EpgGrid
+            channels={channels}
+            epoch={doc.epoch}
+            nowSec={nowSec}
+            onSelect={tuneTo}
+          />
+        </div>
+      ) : (
+        <div className="layout">
+          <Guide
+            channels={channels}
+            epoch={doc.epoch}
+            nowSec={nowSec}
+            selectedId={selected?.id ?? null}
+            onSelect={setSelectedId}
+          />
+          <Player channel={selected} epoch={doc.epoch} nowSec={nowSec} />
+        </div>
+      )}
 
       <footer className="foot">
         <span>{channels.length} channels</span>
