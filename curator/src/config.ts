@@ -1,0 +1,88 @@
+import type { Tier } from '@retro-tv/schedule'
+
+export interface ChannelDef {
+  id: string
+  name: string
+  /** Cable-style channel number. */
+  number: number
+  tier: Tier
+  description: string
+  search: {
+    query: string
+    sort?: string
+  }
+  /** Hard cap on items per channel after filtering. */
+  maxItems?: number
+}
+
+export interface CuratorConfig {
+  /** archive.org advancedsearch rows per channel query. */
+  searchRows: number
+  defaultMaxItems: number
+  /** Minimum acceptable program length in seconds. */
+  minDurationSec: number
+  /** Maximum acceptable program length in seconds. */
+  maxDurationSec: number
+  /** Milliseconds to wait between metadata requests (be nice to archive.org). */
+  requestDelayMs: number
+  channels: ChannelDef[]
+}
+
+export const config: CuratorConfig = {
+  searchRows: 100,
+  defaultMaxItems: 25,
+  minDurationSec: 60,
+  maxDurationSec: 4 * 60 * 60,
+  requestDelayMs: 250,
+  channels: [
+    {
+      id: 'prelinger',
+      name: 'Prelinger Archives',
+      number: 2,
+      tier: 'clean',
+      description: 'Vintage industrial, educational and ephemeral films.',
+      search: {
+        query: 'collection:prelinger AND mediatype:movies',
+        sort: 'downloads desc',
+      },
+    },
+    {
+      id: 'feature-films',
+      name: 'Public Domain Movies',
+      number: 3,
+      tier: 'clean',
+      description: 'Feature films in the public domain.',
+      search: {
+        query: 'collection:feature_films AND mediatype:movies AND licenseurl:*',
+        sort: 'downloads desc',
+      },
+    },
+    {
+      id: 'classic-cartoons',
+      name: 'Classic Cartoons',
+      number: 4,
+      tier: 'clean',
+      description: 'Betty Boop, Popeye and other public-domain shorts.',
+      search: { query: 'collection:classic_cartoons AND mediatype:movies' },
+    },
+    {
+      id: 'nasa',
+      name: 'NASA',
+      number: 5,
+      tier: 'clean',
+      description: 'Public-domain spaceflight and science footage.',
+      search: {
+        query: 'collection:nasa AND mediatype:movies',
+        sort: 'downloads desc',
+      },
+    },
+    {
+      id: 'computer-chronicles',
+      name: 'Computer Chronicles',
+      number: 6,
+      tier: 'grey',
+      description: 'Early personal-computing television (grey-tier demo channel).',
+      search: { query: 'collection:computerchronicles AND mediatype:movies' },
+    },
+  ],
+}

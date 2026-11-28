@@ -1,0 +1,24 @@
+{
+  "name": "retro-tv",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "schedule",
+    "curator",
+    "web"
+  ],
+  "scripts": {
+    "build:schedule": "npm run build -w schedule",
+    "curate": "npm run build:schedule && npm run start -w curator",
+    "test": "npm run test -w schedule",
+    "dev": "npm run dev -w web",
+    "build": "npm run build:schedule && npm run build -w web",
+    "preview": "npm run preview -w web"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}
