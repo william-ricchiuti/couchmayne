@@ -102,7 +102,7 @@ export const config: CuratorConfig = {
       number: 6,
       tier: 'grey',
       description: 'Holiday specials and films, year-round.',
-      search: { query: 'mediatype:movies AND subject:christmas' },
+      search: { query: 'mediatype:movies AND subject:christmas', sort: 'downloads desc' },
       maxItems: 20,
       breaks: { every: 3, label: 'HOLIDAY CARD' },
     },
@@ -112,7 +112,7 @@ export const config: CuratorConfig = {
       number: 7,
       tier: 'grey',
       description: 'Halloween specials and spooky shorts, year-round.',
-      search: { query: 'mediatype:movies AND subject:halloween' },
+      search: { query: 'mediatype:movies AND subject:halloween', sort: 'downloads desc' },
       maxItems: 20,
       breaks: { every: 3, label: 'HOLIDAY CARD' },
     },
@@ -206,7 +206,7 @@ export const config: CuratorConfig = {
       number: 18,
       tier: 'grey',
       description: 'Old broadcasts and classic sports footage.',
-      search: { query: 'mediatype:movies AND subject:sports' },
+      search: { query: 'collection:television AND mediatype:movies AND subject:sports AND year:[1950 TO 1995]' },
     },
     {
       id: 'late-night',
@@ -223,7 +223,9 @@ export const config: CuratorConfig = {
       number: 20,
       tier: 'grey',
       description: 'Anime and toon-style animation blocks.',
-      search: { query: 'mediatype:movies AND subject:anime' },
+      // No safe auto-query: collection:anime is dominated by NSFW/junk uploads.
+      // Hand-curate this channel via `include` only.
+      include: [],
     },
 
     // ---- Educational & documentary ----
@@ -264,9 +266,9 @@ export const config: CuratorConfig = {
       id: 'vhs-oddities',
       name: 'VHS Oddities',
       number: 25,
-      tier: 'grey',
-      description: 'Training videos, PSAs, infomercials and ephemera.',
-      search: { query: 'collection:television AND mediatype:movies AND (subject:training OR subject:psa)' },
+      tier: 'clean',
+      description: 'Weird instructional, safety and training films.',
+      search: { query: 'collection:prelinger AND mediatype:movies AND (subject:training OR subject:safety)' },
     },
     {
       id: 'commercials',
@@ -274,7 +276,7 @@ export const config: CuratorConfig = {
       number: 26,
       tier: 'grey',
       description: 'Vintage advertising and commercial breaks.',
-      search: { query: 'mediatype:movies AND subject:commercial' },
+      search: { query: 'collection:classic_tv_commercials AND mediatype:movies', sort: 'downloads desc' },
     },
     {
       id: 'home-movies',
@@ -299,8 +301,8 @@ export const config: CuratorConfig = {
       name: 'Early CGI',
       number: 29,
       tier: 'clean',
-      description: 'Early computer graphics and animation demos.',
-      search: { query: 'mediatype:movies AND (subject:computer OR subject:animation)' },
+      description: 'Early computer graphics, demoscene and animation demos.',
+      search: { query: 'mediatype:movies AND subject:demoscene' },
     },
     {
       id: 'computer-chronicles',
@@ -335,7 +337,7 @@ export const config: CuratorConfig = {
       number: 33,
       tier: 'clean',
       description: 'Mid-century travelogues and tourism films.',
-      search: { query: 'mediatype:movies AND (subject:travel OR subject:travelogue)' },
+      search: { query: 'collection:prelinger AND mediatype:movies AND (subject:travel OR subject:travelogue)' },
     },
   ],
 }
