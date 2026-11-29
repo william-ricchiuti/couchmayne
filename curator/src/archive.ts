@@ -121,13 +121,24 @@ function toTags(value: unknown): string[] | undefined {
 function pickMp4(identifier: string, files: ArchiveFile[] | undefined): ArchiveFile | undefined {
   const mp4s = (files ?? []).filter((f) => (f.name ?? '').toLowerCase().endsWith('.mp4'))
   if (mp4s.length === 0) return undefined
-  const exact = mp4s.find((f) => f.name === `${identifier}.mp4`)
+
+  // DVD/VHS dumps often start with a tiny menu or clip; prefer program-length files.
+  const programLength = mp4s.filter((f) => (toSeconds(f.length) ?? 0) >= 60)
+  const pool = programLength.length > 0 ? programLength : mp4s
+
+  const exact = pool.find((f) => f.name === `${identifier}.mp4`)
   if (exact) return exact
-  const ia = mp4s.find((f) => f.name === `${identifier}.ia.mp4`)
+  const ia = pool.find((f) => f.name === `${identifier}.ia.mp4`)
   if (ia) return ia
-  const kb512 = mp4s.find((f) => (f.name ?? '').includes('_512kb'))
+  const kb512 = pool.find((f) => (f.name ?? '').includes('_512kb'))
   if (kb512) return kb512
-  return mp4s[0]
+
+  // Fall back to the longest remaining file.
+  let best = pool[0]
+  for (const f of pool) {
+    if ((toSeconds(f.length) ?? 0) > (toSeconds(best.length) ?? 0)) best = f
+  }
+  return best
 }
 
 export async function resolveItem(identifier: string, fallbackTier: Tier): Promise<ResolvedItem> {
