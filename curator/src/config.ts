@@ -55,7 +55,7 @@ export const config: CuratorConfig = {
   searchRows: 60,
   defaultMaxItems: 30,
   minDurationSec: 60,
-  maxDurationSec: 4 * 60 * 60,
+  maxDurationSec: 6 * 60 * 60,
   requestDelayMs: 100,
   concurrency: 6,
   exclude: [],
@@ -376,6 +376,29 @@ export const config: CuratorConfig = {
       tier: 'grey',
       description: 'Territory-era and classic pro-wrestling tapes.',
       search: { query: 'collection:television AND mediatype:movies AND (subject:wrestling OR subject:wwf OR subject:wwe OR subject:"world class")' },
+    },
+
+    // ---- Music ----
+    {
+      id: 'music-videos',
+      name: 'Music Videos',
+      number: 36,
+      tier: 'grey',
+      description: 'MTV off a VHS — music videos, VJ loops and MTV recordings.',
+      include: [
+        'vts-01-1_20201110_2126',
+        's-7-ep-41-beavis-butthead-are-dead',
+        'beavis-and-butthead-king-turd-collection',
+        'ANALOG_RECYCLING_VJ_LOOPS',
+        'VJ_Clips_By_Mo_Selle_V.2',
+        'thebanglesgreatestvideohits',
+        'video-hits',
+        'videohits86to96',
+        'video-hits-1992',
+        'video-hits-sunday-basketball-partial-ads-10-1993',
+        'video-hits-2',
+        'aeonfluxfullseries',
+      ],
     },
   ],
 }
