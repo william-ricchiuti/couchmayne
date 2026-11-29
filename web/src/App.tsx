@@ -37,9 +37,10 @@ export default function App() {
   const { doc, error } = useScheduleDoc()
   const [showGrey, setShowGrey] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(SHOW_GREY_KEY) === '1'
+      const v = localStorage.getItem(SHOW_GREY_KEY)
+      return v === null ? true : v === '1'
     } catch {
-      return false
+      return true
     }
   })
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -154,9 +155,9 @@ export default function App() {
             </button>
           </div>
           <span className="clock">{clock}</span>
-          <label className="tier-toggle" title="Show grey-tier channels">
+          <label className="tier-toggle" title="Toggle grey content (copyrighted VHS rips)">
             <input type="checkbox" checked={showGrey} onChange={toggleGrey} />
-            <span>grey tier</span>
+            <span>grey content</span>
           </label>
         </div>
       </header>
