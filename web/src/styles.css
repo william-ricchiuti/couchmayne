@@ -98,17 +98,59 @@ body {
 .brand-sub { font-family: 'Pixel'; font-size: 12px; color: var(--cyan); text-shadow: 1px 1px 0 var(--ink); }
 
 .search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   background: #120826;
   border: 1px solid var(--line);
-  padding: 5px 10px;
-  color: var(--dim);
-  font-size: 12px;
-  min-width: 220px;
+  padding: 6px 12px;
+  color: var(--text);
+  font-family: 'Mono';
+  font-size: 13px;
+  min-width: 240px;
+  outline: none;
 }
-.search b { color: var(--gold); font-weight: normal; }
+.search::placeholder { color: var(--dim); }
+.search:focus { border-color: var(--cyan); box-shadow: 0 0 10px rgba(58, 209, 200, 0.25); }
+
+/* search results dropdown */
+.search-results {
+  position: absolute;
+  top: 62px;
+  left: 20px;
+  width: 440px;
+  max-height: 70vh;
+  overflow-y: auto;
+  background: rgba(10, 5, 22, 0.97);
+  border: 1px solid var(--cyan);
+  box-shadow: 0 0 18px rgba(58, 209, 200, 0.3);
+  z-index: 40;
+  padding: 6px;
+}
+.sr-h {
+  font-family: 'Pixel';
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: var(--cyan);
+  padding: 8px 10px 4px;
+  text-shadow: 1px 1px 0 var(--ink);
+}
+.sr-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  background: none;
+  border: none;
+  color: var(--text);
+  font-family: 'Mono';
+  font-size: 13px;
+  padding: 7px 10px;
+  cursor: pointer;
+  text-align: left;
+}
+.sr-item:hover { background: rgba(42, 63, 138, 0.4); }
+.sr-item .badge { width: 30px; height: 30px; font-size: 11px; flex: 0 0 30px; }
+.sr-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr-chan { color: var(--dim); font-size: 11px; white-space: nowrap; }
+.sr-empty { color: var(--dim); padding: 12px 10px; font-size: 13px; }
 
 .spacer { flex: 1; }
 
@@ -269,7 +311,9 @@ body {
   display: flex;
   gap: 13px;
   align-items: center;
+  transition: opacity 0.3s ease;
 }
+.infobar.off { opacity: 0; pointer-events: none; }
 .infobar .badge { width: 48px; height: 48px; font-size: 17px; }
 .ib-mid { flex: 1; min-width: 0; }
 .ib-top { font-family: 'Pixel'; font-size: 14px; color: var(--gold); text-shadow: 1px 1px 0 var(--ink); margin-bottom: 5px; }

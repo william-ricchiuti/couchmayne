@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Channel, ScheduleDoc } from '@couchmayne/schedule'
 import { Guide } from './components/Guide'
 import { EpgGrid } from './components/EpgGrid'
 import { Player } from './components/Player'
 import { useOsd, usePictureMode } from './hooks/usePictureMode'
+import { channelIdentity } from './channels'
 
 const DATA_URL = '/data/channels.json'
 const SHOW_GREY_KEY = 'couchmayne-show-grey'
 const FAVORITES_KEY = 'couchmayne-favorites'
+const LAST_CHANNEL_KEY = 'couchmayne-last-channel'
 
 function useScheduleDoc() {
   const [doc, setDoc] = useState<ScheduleDoc | null>(null)
@@ -44,20 +46,16 @@ function useFavorites() {
     }
   })
 
-  const persist = (next: Set<string>) => {
-    try {
-      localStorage.setItem(FAVORITES_KEY, JSON.stringify([...next]))
-    } catch {
-      /* storage blocked */
-    }
-  }
-
   const toggleFavorite = useCallback((id: string) => {
     setFavorites((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
-      persist(next)
+      try {
+        localStorage.setItem(FAVORITES_KEY, JSON.stringify([...next]))
+      } catch {
+        /* storage blocked */
+      }
       return next
     })
   }, [])
@@ -77,9 +75,17 @@ export default function App() {
     }
   })
   const [favOnly, setFavOnly] = useState(false)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(LAST_CHANNEL_KEY)
+    } catch {
+      return null
+    }
+  })
+  const [query, setQuery] = useState('')
   const [view, setView] = useState<'now' | 'guide'>('now')
   const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000))
+  const searchRef = useRef<HTMLInputElement>(null)
   const { mode, cycle } = usePictureMode()
   const { osd, toggle: toggleOsd } = useOsd()
 
@@ -100,21 +106,55 @@ export default function App() {
     })
   }, [])
 
-  const tuneTo = useCallback((id: string) => {
+  const selectChannel = useCallback((id: string) => {
     setSelectedId(id)
-    setView('now')
+    try {
+      localStorage.setItem(LAST_CHANNEL_KEY, id)
+    } catch {
+      /* storage blocked */
+    }
   }, [])
+
+  const tuneTo = useCallback(
+    (id: string) => {
+      selectChannel(id)
+      setView('now')
+    },
+    [selectChannel],
+  )
 
   const channels: Channel[] = useMemo(
     () => (doc ? (showGrey ? doc.channels : doc.channels.filter((c) => c.tier === 'clean')) : []),
     [doc, showGrey],
   )
 
-  const visible = useMemo(
+  const baseChannels = useMemo(
     () => (favOnly ? channels.filter((c) => favorites.has(c.id)) : channels),
     [channels, favOnly, favorites],
   )
 
+  const q = query.trim().toLowerCase()
+
+  const channelMatches = useMemo(
+    () => (q ? baseChannels.filter((c) => c.name.toLowerCase().includes(q)) : []),
+    [baseChannels, q],
+  )
+
+  const programMatches = useMemo(() => {
+    if (!q) return []
+    const out: { channel: Channel; title: string }[] = []
+    for (const c of baseChannels) {
+      for (const item of c.items) {
+        if (item.title.toLowerCase().includes(q)) {
+          out.push({ channel: c, title: item.title })
+          if (out.length >= 15) return out
+        }
+      }
+    }
+    return out
+  }, [baseChannels, q])
+
+  const visible = q ? channelMatches : baseChannels
   const selected = visible.find((c) => c.id === selectedId) ?? visible[0] ?? null
 
   useEffect(() => {
@@ -122,6 +162,11 @@ export default function App() {
     let timer: number | undefined
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (e.key === '/') {
+        e.preventDefault()
+        searchRef.current?.focus()
+        return
+      }
       if (!/^\d$/.test(e.key)) return
       buf += e.key
       if (buf.length > 3) buf = buf.slice(1)
@@ -143,6 +188,17 @@ export default function App() {
       window.clearTimeout(timer)
     }
   }, [channels, tuneTo])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setQuery('')
+        searchRef.current?.blur()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   if (error) {
     return (
@@ -183,9 +239,13 @@ export default function App() {
           <span className="brand-mark">CouchMayne</span>
           <span className="brand-sub">{channels.length} CH</span>
         </div>
-        <div className="search">
-          <b>/</b> search programs…
-        </div>
+        <input
+          ref={searchRef}
+          className="search"
+          placeholder="search channels & programs…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
         <div className="spacer" />
         <div className="view-toggle">
           <button className={'vt' + (view === 'now' ? ' active' : '')} onClick={() => setView('now')}>
@@ -205,6 +265,43 @@ export default function App() {
         <span className="clock">{clock}</span>
       </header>
 
+      {q !== '' && (
+        <div className="search-results">
+          {channelMatches.length > 0 && (
+            <>
+              <div className="sr-h">CHANNELS</div>
+              {channelMatches.map((c) => {
+                const id = channelIdentity(c)
+                return (
+                  <button key={c.id} className="sr-item" onClick={() => { selectChannel(c.id); setQuery('') }}>
+                    <span className="badge" style={{ background: id.color }}>{id.mono}</span>
+                    <span>{c.name}</span>
+                  </button>
+                )
+              })}
+            </>
+          )}
+          {programMatches.length > 0 && (
+            <>
+              <div className="sr-h">PROGRAMS</div>
+              {programMatches.map((m, i) => {
+                const id = channelIdentity(m.channel)
+                return (
+                  <button key={i} className="sr-item" onClick={() => { selectChannel(m.channel.id); setQuery('') }}>
+                    <span className="badge" style={{ background: id.color }}>{id.mono}</span>
+                    <span className="sr-title">{m.title}</span>
+                    <span className="sr-chan">{m.channel.name}</span>
+                  </button>
+                )
+              })}
+            </>
+          )}
+          {channelMatches.length === 0 && programMatches.length === 0 && (
+            <div className="sr-empty">no results for “{query}”</div>
+          )}
+        </div>
+      )}
+
       {view === 'guide' ? (
         <div className="layout-wide">
           <EpgGrid channels={visible} epoch={doc.epoch} nowSec={nowSec} onSelect={tuneTo} />
@@ -217,7 +314,7 @@ export default function App() {
             nowSec={nowSec}
             selectedId={selected?.id ?? null}
             favorites={favorites}
-            onSelect={setSelectedId}
+            onSelect={selectChannel}
             onToggleFavorite={toggleFavorite}
           />
           <Player

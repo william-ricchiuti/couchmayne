@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Channel } from '@couchmayne/schedule'
 import { nowPlaying } from '@couchmayne/schedule'
 import type { PictureMode } from '../hooks/usePictureMode'
@@ -45,6 +45,28 @@ export function Player({
   const firstChannelRef = useRef(true)
   const playClick = useTunerSound()
   const [status, setStatus] = useState<'loading' | 'playing' | 'idle'>('idle')
+  const [infoVisible, setInfoVisible] = useState(true)
+  const hideTimer = useRef<number | undefined>(undefined)
+
+  const showInfo = useCallback(() => {
+    setInfoVisible(true)
+    window.clearTimeout(hideTimer.current)
+    hideTimer.current = window.setTimeout(() => setInfoVisible(false), 4000)
+  }, [])
+
+  useEffect(() => {
+    showInfo()
+    return () => window.clearTimeout(hideTimer.current)
+  }, [channel?.id, showInfo])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (e.key === 'i' || e.key === 'I') setInfoVisible((v) => !v)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const np = channel ? nowPlaying(channel, epoch, nowSec) : null
   const crt = mode === 'crt' || mode === 'crt-vhs'
@@ -140,7 +162,7 @@ export function Player({
 
   return (
     <section className={playerClass}>
-      <div className="screen">
+      <div className="screen" onMouseMove={showInfo}>
         {np?.item.kind === 'break' ? (
           <div className="break-card">
             <div className="break-label">SHORT BREAK</div>
@@ -177,7 +199,7 @@ export function Player({
           <i /> LIVE
         </div>
 
-        <div className="infobar">
+        <div className={'infobar' + (infoVisible ? '' : ' off')}>
           <span className="badge" style={{ background: id.color }}>
             {id.mono}
           </span>
