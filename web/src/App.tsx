@@ -7,6 +7,7 @@ import { useOsd, usePictureMode } from './hooks/usePictureMode'
 
 const DATA_URL = '/data/channels.json'
 const SHOW_GREY_KEY = 'retro-tv-show-grey'
+const FAVORITES_KEY = 'retro-tv-favorites'
 
 function useScheduleDoc() {
   const [doc, setDoc] = useState<ScheduleDoc | null>(null)
@@ -33,8 +34,40 @@ function useScheduleDoc() {
   return { doc, error }
 }
 
+function useFavorites() {
+  const [favorites, setFavorites] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(FAVORITES_KEY)
+      return new Set(raw ? (JSON.parse(raw) as string[]) : [])
+    } catch {
+      return new Set<string>()
+    }
+  })
+
+  const persist = (next: Set<string>) => {
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify([...next]))
+    } catch {
+      /* storage blocked */
+    }
+  }
+
+  const toggleFavorite = useCallback((id: string) => {
+    setFavorites((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      persist(next)
+      return next
+    })
+  }, [])
+
+  return { favorites, toggleFavorite }
+}
+
 export default function App() {
   const { doc, error } = useScheduleDoc()
+  const { favorites, toggleFavorite } = useFavorites()
   const [showGrey, setShowGrey] = useState<boolean>(() => {
     try {
       const v = localStorage.getItem(SHOW_GREY_KEY)
@@ -43,6 +76,7 @@ export default function App() {
       return true
     }
   })
+  const [favOnly, setFavOnly] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [view, setView] = useState<'now' | 'guide'>('now')
   const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000))
@@ -76,9 +110,13 @@ export default function App() {
     [doc, showGrey],
   )
 
-  const selected = channels.find((c) => c.id === selectedId) ?? channels[0] ?? null
+  const visible = useMemo(
+    () => (favOnly ? channels.filter((c) => favorites.has(c.id)) : channels),
+    [channels, favOnly, favorites],
+  )
 
-  // Number-key channel entry (like a cable box): type a channel number to jump.
+  const selected = visible.find((c) => c.id === selectedId) ?? visible[0] ?? null
+
   useEffect(() => {
     let buf = ''
     let timer: number | undefined
@@ -125,60 +163,62 @@ export default function App() {
     )
   }
 
-  const clock = new Date(nowSec * 1000).toLocaleTimeString([], {
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
+  const now = new Date(nowSec * 1000)
+  const clock = now
+    .toLocaleString([], {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+    .toUpperCase()
 
   return (
     <div className="app">
+      <div className="colorbar" />
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark">RETRO</span>
-          <span className="brand-sub">TV</span>
+          <span className="brand-mark">RETRO TV</span>
+          <span className="brand-sub">{channels.length} CH</span>
         </div>
-        <div className="topbar-right">
-          <div className="view-toggle">
-            <button
-              className={'vt' + (view === 'now' ? ' active' : '')}
-              onClick={() => setView('now')}
-            >
-              Now
-            </button>
-            <button
-              className={'vt' + (view === 'guide' ? ' active' : '')}
-              onClick={() => setView('guide')}
-            >
-              Guide
-            </button>
-          </div>
-          <span className="clock">{clock}</span>
-          <label className="tier-toggle" title="Toggle grey content (copyrighted VHS rips)">
-            <input type="checkbox" checked={showGrey} onChange={toggleGrey} />
-            <span>grey content</span>
-          </label>
+        <div className="search">
+          <b>/</b> search programs…
         </div>
+        <div className="spacer" />
+        <div className="view-toggle">
+          <button className={'vt' + (view === 'now' ? ' active' : '')} onClick={() => setView('now')}>
+            Now
+          </button>
+          <button className={'vt' + (view === 'guide' ? ' active' : '')} onClick={() => setView('guide')}>
+            Guide
+          </button>
+        </div>
+        <button className={'fav-btn' + (favOnly ? ' on' : '')} onClick={() => setFavOnly((v) => !v)} title="Show favorites only">
+          ★ favorites
+        </button>
+        <label className="tier-toggle" title="Toggle grey content (copyrighted VHS rips)">
+          <input type="checkbox" checked={showGrey} onChange={toggleGrey} />
+          <span>grey</span>
+        </label>
+        <span className="clock">{clock}</span>
       </header>
 
       {view === 'guide' ? (
         <div className="layout-wide">
-          <EpgGrid
-            channels={channels}
-            epoch={doc.epoch}
-            nowSec={nowSec}
-            onSelect={tuneTo}
-          />
+          <EpgGrid channels={visible} epoch={doc.epoch} nowSec={nowSec} onSelect={tuneTo} />
         </div>
       ) : (
         <div className="layout">
           <Guide
-            channels={channels}
+            channels={visible}
             epoch={doc.epoch}
             nowSec={nowSec}
             selectedId={selected?.id ?? null}
+            favorites={favorites}
             onSelect={setSelectedId}
+            onToggleFavorite={toggleFavorite}
           />
           <Player
             channel={selected}
@@ -186,6 +226,8 @@ export default function App() {
             nowSec={nowSec}
             mode={mode}
             osd={osd}
+            isFavorite={selected ? favorites.has(selected.id) : false}
+            onToggleFavorite={selected ? () => toggleFavorite(selected.id) : undefined}
             onCycleMode={cycle}
             onToggleOsd={toggleOsd}
           />

@@ -4,7 +4,7 @@ import { nowPlaying } from '@retro-tv/schedule'
 import type { PictureMode } from '../hooks/usePictureMode'
 import { useNoise, useStaticBurst } from '../effects/useFx'
 import { useTunerSound } from '../effects/useTunerSound'
-import { Osd } from './Osd'
+import { channelIdentity } from '../channels'
 
 interface PlayerProps {
   channel: Channel | null
@@ -12,6 +12,8 @@ interface PlayerProps {
   nowSec: number
   mode: PictureMode
   osd: boolean
+  isFavorite: boolean
+  onToggleFavorite?: () => void
   onCycleMode: () => void
   onToggleOsd: () => void
 }
@@ -31,6 +33,8 @@ export function Player({
   nowSec,
   mode,
   osd,
+  isFavorite,
+  onToggleFavorite,
   onCycleMode,
   onToggleOsd,
 }: PlayerProps) {
@@ -130,6 +134,8 @@ export function Player({
     )
   }
 
+  const id = channelIdentity(channel)
+  const progressPct = np ? Math.min(100, Math.max(0, (np.offsetSec / np.item.durationSec) * 100)) : 0
   const playerClass = 'player' + (crt ? ' crt-on' : '') + (vhs ? ' vhs-on' : '')
 
   return (
@@ -156,49 +162,68 @@ export function Player({
         <div className="fx flicker" aria-hidden />
         <canvas ref={noiseRef} className="fx noise" width={640} height={360} aria-hidden />
         <canvas ref={staticRef} className="fx static" width={640} height={360} aria-hidden />
-        {osd && <Osd nowSec={nowSec} />}
+        {osd && (
+          <div className="osd">
+            <div className="osd-rec">
+              <span className="rec-dot">●</span> REC {new Date(nowSec * 1000).toLocaleTimeString([], { hour12: false })}
+            </div>
+            <div className="osd-play">
+              PLAY ▶ <span className="osd-sp">SP</span>
+            </div>
+          </div>
+        )}
+
+        <div className="live">
+          <i /> LIVE
+        </div>
+
+        <div className="infobar">
+          <span className="badge" style={{ background: id.color }}>
+            {id.mono}
+          </span>
+          <div className="ib-mid">
+            <div className="ib-top">
+              {channel.number} {channel.name}
+            </div>
+            <div className="ib-title">{np?.item.title}</div>
+            <div className="ib-meta">
+              {np?.item.year ? `${np.item.year} · ` : ''}
+              {Math.round((np?.item.durationSec ?? 0) / 60)} min
+              {np?.item.decade ? ` · ${np.item.decade}` : ''}
+              {np?.item.tags?.[0] ? ` · ${np.item.tags[0]}` : ''}
+            </div>
+            <div className="ib-prog">
+              <i style={{ width: `${progressPct}%` }} />
+            </div>
+          </div>
+          <div className="ib-side">
+            <span className="led">{channel.number}</span>
+            <br />
+            <b>NEXT</b> {np?.next?.title ?? '—'}
+            <br />
+            {np ? formatRemaining(np.remainingSec) : ''} left
+          </div>
+        </div>
       </div>
 
-      <div className="now-banner">
-        <span className="live-dot" aria-hidden>
-          ●
-        </span>
-        <span className="live-text">LIVE</span>
-        <span className="now-title">{np?.item.title}</span>
-        {np?.item.year && <span className="now-year">{np.item.year}</span>}
+      <div className="ctrl">
+        {onToggleFavorite && (
+          <button className="fav-btn" onClick={onToggleFavorite}>
+            {isFavorite ? '★' : '☆'} favorite
+          </button>
+        )}
         {np?.item.kind === 'video' && (
           <button className="start-over" onClick={startOver}>
             ↺ start over
           </button>
         )}
-      </div>
-      <div className="now-meta">
-        <span>{np?.channel.name}</span>
-        {np?.item.decade && (
-          <>
-            <span>·</span>
-            <span>{np.item.decade}</span>
-          </>
-        )}
-        {np?.item.tags?.[0] && (
-          <>
-            <span>·</span>
-            <span>{np.item.tags[0]}</span>
-          </>
-        )}
-        <span>·</span>
-        <span>{np ? `up next: ${np.next?.title ?? '—'}` : ''}</span>
-        <span>·</span>
-        <span>{np ? formatRemaining(np.remainingSec) : ''} left</span>
-        {status === 'loading' && <span className="loading-tag">buffering…</span>}
-      </div>
-      <div className="fx-controls">
         <button className="fx-btn" onClick={onCycleMode} title="Cycle picture mode">
           picture: {mode}
         </button>
         <button className="fx-btn" onClick={onToggleOsd} title="Toggle VCR on-screen display">
           osd: {osd ? 'on' : 'off'}
         </button>
+        {status === 'loading' && <span className="ctrl-note">buffering…</span>}
       </div>
     </section>
   )
