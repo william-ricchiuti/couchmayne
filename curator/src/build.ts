@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { Channel, ScheduleDoc, ScheduleItem, Tier } from '@retro-tv/schedule'
+import type { Channel, ScheduleDoc, ScheduleItem, Tier } from '@couchmayne/schedule'
 import type { ChannelDef, CuratorConfig } from './config.js'
 import { resolveItem, searchIdentifiers, type ResolvedItem } from './archive.js'
 

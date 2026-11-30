@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Channel, ScheduleDoc } from '@retro-tv/schedule'
+import type { Channel, ScheduleDoc } from '@couchmayne/schedule'
 import { Guide } from './components/Guide'
 import { EpgGrid } from './components/EpgGrid'
 import { Player } from './components/Player'
 import { useOsd, usePictureMode } from './hooks/usePictureMode'
 
 const DATA_URL = '/data/channels.json'
-const SHOW_GREY_KEY = 'retro-tv-show-grey'
-const FAVORITES_KEY = 'retro-tv-favorites'
+const SHOW_GREY_KEY = 'couchmayne-show-grey'
+const FAVORITES_KEY = 'couchmayne-favorites'
 
 function useScheduleDoc() {
   const [doc, setDoc] = useState<ScheduleDoc | null>(null)
@@ -147,7 +147,7 @@ export default function App() {
   if (error) {
     return (
       <div className="boot">
-        <h1>RETRO TV</h1>
+        <h1>CouchMayne</h1>
         <p>Could not load the schedule ({error}).</p>
         <p>Run <code>npm run curate</code> to generate <code>web/public/data/channels.json</code>.</p>
       </div>
@@ -157,7 +157,7 @@ export default function App() {
   if (!doc) {
     return (
       <div className="boot">
-        <h1>RETRO TV</h1>
+        <h1>CouchMayne</h1>
         <p>Loading channels…</p>
       </div>
     )
@@ -180,7 +180,7 @@ export default function App() {
       <div className="colorbar" />
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark">RETRO TV</span>
+          <span className="brand-mark">CouchMayne</span>
           <span className="brand-sub">{channels.length} CH</span>
         </div>
         <div className="search">

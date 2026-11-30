@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import type { ScheduleItem } from '@retro-tv/schedule'
+import type { ScheduleItem } from '@couchmayne/schedule'
 import { planChannelIdentifiers, withBreaks } from './build.js'
 
 function video(id: string): ScheduleItem {

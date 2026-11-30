@@ -1,5 +1,5 @@
-import type { Channel } from '@retro-tv/schedule'
-import { airingsBetween, type ScheduleItem } from '@retro-tv/schedule'
+import type { Channel } from '@couchmayne/schedule'
+import { airingsBetween, type ScheduleItem } from '@couchmayne/schedule'
 import { channelIdentity } from '../channels'
 
 interface EpgGridProps {

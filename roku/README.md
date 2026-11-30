@@ -1,8 +1,8 @@
 # Roku app
 
-A SceneGraph/BrightScript channel for RETRO TV. It reads the same
+A SceneGraph/BrightScript channel for CouchMayne. It reads the same
 `channels.json` the web app uses and re-implements the sync math from
-`@retro-tv/schedule` (see `source/schedule.brs`).
+`@couchmayne/schedule` (see `source/schedule.brs`).
 
 ## Layout
 
@@ -26,7 +26,7 @@ endpoint, set `REMOTE_DATA_URL` at the top of `components/MainScene.brs`.
 2. Run `npm run curate` from the repo root to (re)generate `data/channels.json`.
 3. Zip the `roku/` directory contents (the `manifest`, `source/`, `components/`,
    `images/`, `data/` must be at the zip root — not inside a subfolder).
-   From `roku/`: `zip -r ../retro-tv-roku.zip .`
+   From `roku/`: `zip -r ../couchmayne-roku.zip .`
 4. Open `http://<roku-ip>` in a browser, sign in, and upload the zip via
    "Upload".
 5. The channel appears on your home screen.

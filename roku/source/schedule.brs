@@ -1,4 +1,4 @@
-' Portable schedule engine, ported from @retro-tv/schedule (schedule/src/index.ts).
+' Portable schedule engine, ported from @couchmayne/schedule (schedule/src/index.ts).
 '
 ' A "channel" is a loop of items with known durations. Every client shares an
 ' epoch (unix seconds) and computes the current playback position from the

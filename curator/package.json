@@ -1,5 +1,5 @@
 {
-  "name": "@retro-tv/curator",
+  "name": "@couchmayne/curator",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,6 +10,6 @@
     "test": "tsx --test src/*.test.ts"
   },
   "dependencies": {
-    "@retro-tv/schedule": "*"
+    "@couchmayne/schedule": "*"
   }
 }

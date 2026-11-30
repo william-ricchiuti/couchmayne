@@ -1,5 +1,5 @@
-import type { Channel } from '@retro-tv/schedule'
-import { nowPlaying } from '@retro-tv/schedule'
+import type { Channel } from '@couchmayne/schedule'
+import { nowPlaying } from '@couchmayne/schedule'
 import { channelIdentity } from '../channels'
 
 interface GuideProps {

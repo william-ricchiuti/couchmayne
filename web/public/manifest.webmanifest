@@ -1,6 +1,6 @@
 {
-  "name": "RETRO TV",
-  "short_name": "RETRO TV",
+  "name": "CouchMayne",
+  "short_name": "CouchMayne",
   "description": "24/7 synchronized channels of forgotten archive video.",
   "start_url": "/",
   "display": "standalone",

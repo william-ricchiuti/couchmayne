@@ -1,4 +1,4 @@
-import type { Tier } from '@retro-tv/schedule'
+import type { Tier } from '@couchmayne/schedule'
 
 const ADVANCED_SEARCH = 'https://archive.org/advancedsearch.php'
 

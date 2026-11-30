@@ -1,6 +1,6 @@
-import type { Tier } from '@retro-tv/schedule'
+import type { Tier } from '@couchmayne/schedule'
 
-// RETRO TV channel lineup.
+// CouchMayne channel lineup.
 //
 // Curation is editorial: `include` pins exact archive.org identifiers in
 // playback order; `search` autofills the rest up to `maxItems`; `exclude`

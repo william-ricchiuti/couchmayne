@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 
 export type PictureMode = 'off' | 'crt' | 'vhs' | 'crt-vhs'
 
-const PICTURE_KEY = 'retro-tv-picture'
+const PICTURE_KEY = 'couchmayne-picture'
 const MODES: PictureMode[] = ['off', 'crt', 'vhs', 'crt-vhs']
 
 function isPictureMode(v: string | null): v is PictureMode {
@@ -37,7 +37,7 @@ export function usePictureMode() {
 }
 
 export function useOsd() {
-  const OSD_KEY = 'retro-tv-osd'
+  const OSD_KEY = 'couchmayne-osd'
   const [osd, setOsdState] = useState<boolean>(() => {
     try {
       return localStorage.getItem(OSD_KEY) === '1'

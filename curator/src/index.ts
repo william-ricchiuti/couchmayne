@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ScheduleDoc } from '@retro-tv/schedule'
-import { isScheduleDoc } from '@retro-tv/schedule'
+import type { ScheduleDoc } from '@couchmayne/schedule'
+import { isScheduleDoc } from '@couchmayne/schedule'
 import { config } from './config.js'
 import { buildSchedule } from './build.js'
 

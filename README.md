@@ -1,4 +1,4 @@
-# RETRO TV
+# CouchMayne
 
 A free "fake cable TV" network: 24/7 synchronized channels built from
 Internet Archive video, presented in a retro guide. Web/PWA first; Roku and
@@ -14,7 +14,7 @@ without any server-side transcoding. Video streams direct from `archive.org`
 
 ## Structure
 
-- `schedule/` — pure, dependency-free sync math (`@retro-tv/schedule`). The one
+- `schedule/` — pure, dependency-free sync math (`@couchmayne/schedule`). The one
   file to port to BrightScript/Swift/Kotlin later.
 - `curator/` — Node/TS CLI that queries archive.org, resolves metadata +
   durations, and emits `channels.json` (web + Roku copies). Includes the

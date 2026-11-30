@@ -1,4 +1,4 @@
-import type { Channel } from '@retro-tv/schedule'
+import type { Channel } from '@couchmayne/schedule'
 
 interface Identity {
   color: string
