@@ -3,10 +3,18 @@ import type { Channel, ScheduleDoc } from '@couchmayne/schedule'
 import { Guide } from './components/Guide'
 import { EpgGrid } from './components/EpgGrid'
 import { Player } from './components/Player'
+import { SearchResults, moveInSearch } from './components/SearchResults'
+import { Standby } from './components/Standby'
 import { useOsd, usePictureMode } from './hooks/usePictureMode'
-import { channelIdentity } from './channels'
+import { headerClock } from './clock'
+import { focusTuned, useKeepFocus } from './focus'
+import { isComposing, nearest, surf } from './keys'
+import { findPrograms } from './lineup'
+import { watchSchedule } from './schedule-doc'
+import type { ScheduleWatcher } from './schedule-doc'
+import { store, stored } from './storage'
+import { useRemote } from './useRemote'
 
-const DATA_URL = '/data/channels.json'
 const SHOW_GREY_KEY = 'couchmayne-show-grey'
 const FAVORITES_KEY = 'couchmayne-favorites'
 const LAST_CHANNEL_KEY = 'couchmayne-last-channel'
@@ -14,33 +22,39 @@ const LAST_CHANNEL_KEY = 'couchmayne-last-channel'
 function useScheduleDoc() {
   const [doc, setDoc] = useState<ScheduleDoc | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const watcher = useRef<ScheduleWatcher>()
 
   useEffect(() => {
-    let cancelled = false
-    fetch(DATA_URL)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return res.json() as Promise<ScheduleDoc>
-      })
-      .then((d) => {
-        if (!cancelled) setDoc(d)
-      })
-      .catch((e: Error) => {
-        if (!cancelled) setError(e.message)
-      })
+    const w = watchSchedule({
+      onDoc: (d) => {
+        setDoc(d)
+        setError(null)
+      },
+      onError: setError,
+    })
+    watcher.current = w
+    const onVisible = () => {
+      if (!document.hidden) w.wake()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
-      cancelled = true
+      document.removeEventListener('visibilitychange', onVisible)
+      w.stop()
     }
   }, [])
 
-  return { doc, error }
+  const retry = useCallback(() => {
+    setError(null)
+    watcher.current?.retry()
+  }, [])
+
+  return { doc, error, retry }
 }
 
 function useFavorites() {
   const [favorites, setFavorites] = useState<Set<string>>(() => {
     try {
-      const raw = localStorage.getItem(FAVORITES_KEY)
-      return new Set(raw ? (JSON.parse(raw) as string[]) : [])
+      return new Set(JSON.parse(stored(FAVORITES_KEY) ?? '[]') as string[])
     } catch {
       return new Set<string>()
     }
@@ -51,11 +65,7 @@ function useFavorites() {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
-      try {
-        localStorage.setItem(FAVORITES_KEY, JSON.stringify([...next]))
-      } catch {
-        /* storage blocked */
-      }
+      store(FAVORITES_KEY, JSON.stringify([...next]))
       return next
     })
   }, [])
@@ -64,30 +74,21 @@ function useFavorites() {
 }
 
 export default function App() {
-  const { doc, error } = useScheduleDoc()
+  const { doc, error, retry } = useScheduleDoc()
   const { favorites, toggleFavorite } = useFavorites()
-  const [showGrey, setShowGrey] = useState<boolean>(() => {
-    try {
-      const v = localStorage.getItem(SHOW_GREY_KEY)
-      return v === null ? true : v === '1'
-    } catch {
-      return true
-    }
-  })
+  const [showGrey, setShowGrey] = useState(() => stored(SHOW_GREY_KEY) !== '0')
   const [favOnly, setFavOnly] = useState(false)
-  const [selectedId, setSelectedId] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(LAST_CHANNEL_KEY)
-    } catch {
-      return null
-    }
-  })
+  const [selectedId, setSelectedId] = useState(() => stored(LAST_CHANNEL_KEY))
   const [query, setQuery] = useState('')
   const [view, setView] = useState<'now' | 'guide'>('now')
   const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000))
   const searchRef = useRef<HTMLInputElement>(null)
+  /** What had focus before the search box, to go back to on Escape. */
+  const beforeSearch = useRef<HTMLElement | null>(null)
+  const toFocusTuned = useRef(false)
   const { mode, cycle } = usePictureMode()
   const { osd, toggle: toggleOsd } = useOsd()
+  useKeepFocus()
 
   useEffect(() => {
     const id = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000)
@@ -96,23 +97,14 @@ export default function App() {
 
   const toggleGrey = useCallback(() => {
     setShowGrey((v) => {
-      const next = !v
-      try {
-        localStorage.setItem(SHOW_GREY_KEY, next ? '1' : '0')
-      } catch {
-        /* storage blocked */
-      }
-      return next
+      store(SHOW_GREY_KEY, v ? '0' : '1')
+      return !v
     })
   }, [])
 
   const selectChannel = useCallback((id: string) => {
     setSelectedId(id)
-    try {
-      localStorage.setItem(LAST_CHANNEL_KEY, id)
-    } catch {
-      /* storage blocked */
-    }
+    store(LAST_CHANNEL_KEY, id)
   }, [])
 
   const tuneTo = useCallback(
@@ -128,84 +120,83 @@ export default function App() {
     [doc, showGrey],
   )
 
-  const baseChannels = useMemo(
-    () => (favOnly ? channels.filter((c) => favorites.has(c.id)) : channels),
-    [channels, favOnly, favorites],
-  )
+  // Search and favorites decide which rows are listed, never which channel is
+  // on. Hiding the off-air tapes does take their channels off the air, and leaves
+  // the TV on the closest one that is still there.
+  const selected =
+    channels.find((c) => c.id === selectedId) ??
+    nearest(channels, doc?.channels.find((c) => c.id === selectedId)?.number ?? 0)
 
   const q = query.trim().toLowerCase()
 
   const channelMatches = useMemo(
-    () => (q ? baseChannels.filter((c) => c.name.toLowerCase().includes(q)) : []),
-    [baseChannels, q],
+    () => (q ? channels.filter((c) => c.name.toLowerCase().includes(q)) : []),
+    [channels, q],
   )
 
-  const programMatches = useMemo(() => {
-    if (!q) return []
-    const out: { channel: Channel; title: string }[] = []
-    for (const c of baseChannels) {
-      for (const item of c.items) {
-        if (item.title.toLowerCase().includes(q)) {
-          out.push({ channel: c, title: item.title })
-          if (out.length >= 15) return out
-        }
-      }
-    }
-    return out
-  }, [baseChannels, q])
+  const listed = useMemo(() => {
+    if (!q && !favOnly) return channels
+    return (q ? channelMatches : channels).filter((c) => !favOnly || favorites.has(c.id))
+  }, [channels, channelMatches, q, favOnly, favorites])
 
-  const visible = q ? channelMatches : baseChannels
-  const selected = visible.find((c) => c.id === selectedId) ?? visible[0] ?? null
+  const programMatches = doc && q ? findPrograms(channels, doc.epoch, nowSec, q) : []
 
+  const pickResult = (id: string) => {
+    tuneTo(id)
+    setQuery('')
+    toFocusTuned.current = true
+  }
+
+  const title = selected && `${selected.name} (${selected.number}) · CouchMayne`
   useEffect(() => {
-    let buf = ''
-    let timer: number | undefined
-    const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-      if (e.key === '/') {
-        e.preventDefault()
-        searchRef.current?.focus()
-        return
-      }
-      if (!/^\d$/.test(e.key)) return
-      buf += e.key
-      if (buf.length > 3) buf = buf.slice(1)
-      const n = Number.parseInt(buf, 10)
-      const ch = channels.find((c) => c.number === n)
-      if (ch) {
-        tuneTo(ch.id)
-        buf = ''
-        return
-      }
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        buf = ''
-      }, 1200)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      window.clearTimeout(timer)
-    }
-  }, [channels, tuneTo])
+    if (title) document.title = title
+  }, [title])
 
+  // Once the page shows the new channel.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setQuery('')
-        searchRef.current?.blur()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+    if (!toFocusTuned.current) return
+    toFocusTuned.current = false
+    focusTuned()
+  })
 
-  if (error) {
+  const toggleSelected = () => {
+    if (selected) toggleFavorite(selected.id)
+  }
+
+  const dial = useRemote({
+    numbers: channels.map((c) => c.number),
+    onTune: (n) => {
+      const channel = channels.find((c) => c.number === n)
+      if (channel) tuneTo(channel.id)
+    },
+    onSurf: (step) => {
+      const next = surf(listed, selected, step)
+      if (!next) return
+      selectChannel(next.id)
+      // So that Enter turns on this channel instead of pressing "Guide" again.
+      if (view === 'guide') toFocusTuned.current = true
+    },
+    onFavorite: toggleSelected,
+    onSearch: () => searchRef.current?.focus(),
+    onEscape: () => {
+      setQuery('')
+      const focused = document.activeElement
+      if (focused !== searchRef.current && !focused?.closest('.search-results')) return
+      if (beforeSearch.current?.isConnected) beforeSearch.current.focus({ preventScroll: true })
+      else (focused as HTMLElement).blur()
+    },
+    onEnter: () => setView('now'),
+  })
+
+  if (error !== null) {
     return (
       <div className="boot">
-        <h1>CouchMayne</h1>
-        <p>Could not load the schedule ({error}).</p>
-        <p>Run <code>npm run curate</code> to generate <code>web/public/data/channels.json</code>.</p>
+        <Standby note="We can't get the channel guide right now." action="try again" onAction={retry} />
+        {import.meta.env.DEV && (
+          <p>
+            {error}. Run <code>npm run curate</code> to generate <code>web/public/data/channels.json</code>.
+          </p>
+        )}
       </div>
     )
   }
@@ -219,104 +210,133 @@ export default function App() {
     )
   }
 
-  const now = new Date(nowSec * 1000)
-  const clock = now
-    .toLocaleString([], {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    })
-    .toUpperCase()
+  const empty = (
+    <div className="guide-empty">
+      {q !== '' ? (
+        <p>No {favOnly ? 'favorites' : 'channels'} match “{query.trim()}”.</p>
+      ) : (
+        <>
+          <p>
+            {favorites.size === 0
+              ? 'No favorites yet. Press ☆ on a channel.'
+              : 'None of your favorites are among the channels shown right now.'}
+          </p>
+          <button type="button" className="fx-btn" onClick={() => setFavOnly(false)}>
+            show all channels
+          </button>
+        </>
+      )}
+    </div>
+  )
 
   return (
     <div className="app">
+      {view === 'now' && (
+        <a
+          className="skip"
+          href="#tv"
+          onClick={(e) => {
+            e.preventDefault()
+            document.getElementById('tv')?.focus()
+          }}
+        >
+          Skip to the TV
+        </a>
+      )}
       <div className="colorbar" />
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark">CouchMayne</span>
+          <h1 className="brand-mark">CouchMayne</h1>
           <span className="brand-sub">{channels.length} CH</span>
         </div>
-        <input
-          ref={searchRef}
-          className="search"
-          placeholder="search channels & programs…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <div className="spacer" />
-        <div className="view-toggle">
-          <button className={'vt' + (view === 'now' ? ' active' : '')} onClick={() => setView('now')}>
-            Now
-          </button>
-          <button className={'vt' + (view === 'guide' ? ' active' : '')} onClick={() => setView('guide')}>
-            Guide
-          </button>
+        <div className="search-row" role="search">
+          <input
+            ref={searchRef}
+            className="search"
+            aria-label="Search channels and programs"
+            placeholder="search channels & programs…"
+            autoComplete="off"
+            enterKeyHint="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onFocus={(e) => {
+              const from = e.relatedTarget as HTMLElement | null
+              if (!from?.closest('.search-results')) beforeSearch.current = from
+            }}
+            onKeyDown={(e) => {
+              moveInSearch(e, searchRef.current)
+              if (e.key !== 'Enter' || isComposing(e.nativeEvent)) return
+              const first = channelMatches[0] ?? programMatches[0]?.channel
+              if (first) pickResult(first.id)
+            }}
+          />
         </div>
-        <button className={'fav-btn' + (favOnly ? ' on' : '')} onClick={() => setFavOnly((v) => !v)} title="Show favorites only">
+        <div className="spacer" />
+        <div className="view-toggle" role="group" aria-label="View">
+          {(['now', 'guide'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              className={'vt' + (view === v ? ' active' : '')}
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+            >
+              {v === 'now' ? 'Now' : 'Guide'}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className={'fav-btn' + (favOnly ? ' on' : '')}
+          aria-pressed={favOnly}
+          onClick={() => setFavOnly((v) => !v)}
+          title="Show favorites only"
+        >
           ★ favorites
         </button>
-        <label className="tier-toggle" title="Toggle grey content (copyrighted VHS rips)">
+        <label className="tier-toggle" title="Show channels made of off-air home recordings. Rights are unclear.">
           <input type="checkbox" checked={showGrey} onChange={toggleGrey} />
-          <span>grey</span>
+          <span>off-air tapes</span>
         </label>
-        <span className="clock">{clock}</span>
+        <span className="clock">{headerClock(nowSec)}</span>
       </header>
 
       {q !== '' && (
-        <div className="search-results">
-          {channelMatches.length > 0 && (
-            <>
-              <div className="sr-h">CHANNELS</div>
-              {channelMatches.map((c) => {
-                const id = channelIdentity(c)
-                return (
-                  <button key={c.id} className="sr-item" onClick={() => { selectChannel(c.id); setQuery('') }}>
-                    <span className="badge" style={{ background: id.color }}>{id.mono}</span>
-                    <span>{c.name}</span>
-                  </button>
-                )
-              })}
-            </>
-          )}
-          {programMatches.length > 0 && (
-            <>
-              <div className="sr-h">PROGRAMS</div>
-              {programMatches.map((m, i) => {
-                const id = channelIdentity(m.channel)
-                return (
-                  <button key={i} className="sr-item" onClick={() => { selectChannel(m.channel.id); setQuery('') }}>
-                    <span className="badge" style={{ background: id.color }}>{id.mono}</span>
-                    <span className="sr-title">{m.title}</span>
-                    <span className="sr-chan">{m.channel.name}</span>
-                  </button>
-                )
-              })}
-            </>
-          )}
-          {channelMatches.length === 0 && programMatches.length === 0 && (
-            <div className="sr-empty">no results for “{query}”</div>
-          )}
+        <div
+          className="search-results"
+          role="region"
+          aria-label="Search results"
+          onKeyDown={(e) => moveInSearch(e, searchRef.current)}
+        >
+          <SearchResults
+            query={query.trim()}
+            channels={channelMatches}
+            programs={programMatches}
+            nowSec={nowSec}
+            onPick={pickResult}
+          />
         </div>
       )}
 
       {view === 'guide' ? (
-        <div className="layout-wide">
-          <EpgGrid channels={visible} epoch={doc.epoch} nowSec={nowSec} onSelect={tuneTo} />
-        </div>
+        <main className="layout-wide">
+          <EpgGrid channels={listed} epoch={doc.epoch} nowSec={nowSec} selectedId={selected?.id ?? null} empty={empty} onSelect={tuneTo} />
+        </main>
       ) : (
-        <div className="layout">
+        <main className="layout">
           <Guide
-            channels={visible}
+            channels={listed}
             epoch={doc.epoch}
             nowSec={nowSec}
             selectedId={selected?.id ?? null}
             favorites={favorites}
+            empty={empty}
             onSelect={selectChannel}
             onToggleFavorite={toggleFavorite}
           />
+          <span id="tv" className="sr-only" tabIndex={-1}>
+            TV
+          </span>
           <Player
             channel={selected}
             epoch={doc.epoch}
@@ -324,12 +344,25 @@ export default function App() {
             mode={mode}
             osd={osd}
             isFavorite={selected ? favorites.has(selected.id) : false}
-            onToggleFavorite={selected ? () => toggleFavorite(selected.id) : undefined}
+            onToggleFavorite={toggleSelected}
             onCycleMode={cycle}
             onToggleOsd={toggleOsd}
           />
+        </main>
+      )}
+
+      {dial && (
+        <div className="dial" aria-hidden>
+          {dial.text}
+          {dial.unknown && <small style={{ fontSize: '0.3em' }}> no such channel</small>}
         </div>
       )}
+      <div className="sr-only" role="status">
+        {/* With the TV showing, the player says which channel is on. */}
+        {dial?.unknown
+          ? `No channel ${dial.text}`
+          : view === 'guide' && selected && `${selected.number} ${selected.name}`}
+      </div>
 
       <footer className="foot">
         <span>{channels.length} channels</span>
@@ -337,6 +370,12 @@ export default function App() {
         <span>content streams direct from archive.org</span>
         <span>·</span>
         <span>not affiliated with the Internet Archive</span>
+        <span>·</span>
+        <a href="https://github.com/william-ricchiuti/couchmayne/issues" target="_blank" rel="noreferrer">
+          report a problem or request a removal
+        </a>
+        <span>·</span>
+        <span>keys: 0–9 channel, ↑↓ surf, / search, f favorite, i info</span>
       </footer>
     </div>
   )

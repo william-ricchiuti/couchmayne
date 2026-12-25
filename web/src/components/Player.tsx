@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Channel } from '@couchmayne/schedule'
-import { nowPlaying } from '@couchmayne/schedule'
-import type { PictureMode } from '../hooks/usePictureMode'
+import { useRef } from 'react'
+import type { Channel, ScheduleItem } from '@couchmayne/schedule'
+import { PICTURE_NAMES, type PictureMode } from '../hooks/usePictureMode'
+import { useInfoBar } from '../hooks/useInfoBar'
+import { usePlayback } from '../hooks/usePlayback'
+import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useNoise, useStaticBurst } from '../effects/useFx'
 import { useTunerSound } from '../effects/useTunerSound'
 import { channelIdentity } from '../channels'
+import { shortTag } from '../lineup'
+import { airingAt, announcement, breakTitle, cardFor, lengthLabel, nextUpLine } from '../playback'
+import { Osd } from './Osd'
 
 interface PlayerProps {
   channel: Channel | null
@@ -13,7 +18,7 @@ interface PlayerProps {
   mode: PictureMode
   osd: boolean
   isFavorite: boolean
-  onToggleFavorite?: () => void
+  onToggleFavorite: () => void
   onCycleMode: () => void
   onToggleOsd: () => void
 }
@@ -25,6 +30,28 @@ function formatRemaining(sec: number): string {
   const ss = s % 60
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}`
   return `${m}:${String(ss).padStart(2, '0')}`
+}
+
+/** Credit for the uploader: some of these are CC BY, and people want to find the tape. */
+function SourceLink({ item }: { item: ScheduleItem }) {
+  return (
+    <>
+      <a
+        className="ib-source"
+        href={`https://archive.org/details/${encodeURIComponent(item.id)}`}
+        target="_blank"
+        rel="noopener"
+        title="Open this tape's page on archive.org"
+      >
+        source: archive.org{item.creator ? ` · ${item.creator}` : ''}
+      </a>
+      {item.licenseUrl && /^https?:/.test(item.licenseUrl) && (
+        <a className="ib-source" href={item.licenseUrl} target="_blank" rel="license noopener">
+          license
+        </a>
+      )}
+    </>
+  )
 }
 
 export function Player({
@@ -41,141 +68,64 @@ export function Player({
   const videoRef = useRef<HTMLVideoElement>(null)
   const noiseRef = useRef<HTMLCanvasElement>(null)
   const staticRef = useRef<HTMLCanvasElement>(null)
-  const loadedIdRef = useRef<string | null>(null)
-  const firstChannelRef = useRef(true)
-  const playClick = useTunerSound()
-  const [status, setStatus] = useState<'loading' | 'playing' | 'idle'>('idle')
-  const [infoVisible, setInfoVisible] = useState(true)
-  const hideTimer = useRef<number | undefined>(undefined)
+  const channelId = channel?.id ?? null
 
-  const showInfo = useCallback(() => {
-    setInfoVisible(true)
-    window.clearTimeout(hideTimer.current)
-    hideTimer.current = window.setTimeout(() => setInfoVisible(false), 4000)
-  }, [])
+  const airing = channel ? airingAt(channel, epoch, nowSec) : null
+  const { phase, badge, goLive, startOver } = usePlayback(videoRef, airing)
+  const { visible: infoVisible, show: showInfo } = useInfoBar(channelId)
+  const { clickOn, toggleClick } = useTunerSound(channelId, videoRef)
+  const calm = useReducedMotion()
 
-  useEffect(() => {
-    showInfo()
-    return () => window.clearTimeout(hideTimer.current)
-  }, [channel?.id, showInfo])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-      if (e.key === 'i' || e.key === 'I') setInfoVisible((v) => !v)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
-  const np = channel ? nowPlaying(channel, epoch, nowSec) : null
   const crt = mode === 'crt' || mode === 'crt-vhs'
   const vhs = mode === 'vhs' || mode === 'crt-vhs'
+  useNoise(noiseRef, vhs && !calm)
+  useStaticBurst(staticRef, channelId, !calm)
 
-  useNoise(noiseRef, vhs)
-  useStaticBurst(staticRef, channel?.id ?? null)
-
-  useEffect(() => {
-    if (firstChannelRef.current) {
-      firstChannelRef.current = false
-      return
-    }
-    playClick()
-  }, [channel?.id, playClick])
-
-  useEffect(() => {
-    if (!channel) {
-      loadedIdRef.current = null
-      setStatus('idle')
-      return
-    }
-
-    const v = videoRef.current
-    if (!v) return
-
-    if (np && np.item.kind === 'break') {
-      if (loadedIdRef.current !== np.item.id) {
-        loadedIdRef.current = np.item.id
-        v.removeAttribute('src')
-        v.load()
-        setStatus('idle')
-      }
-      return
-    }
-
-    if (!np || !np.item.mp4Url) {
-      setStatus('idle')
-      return
-    }
-
-    if (loadedIdRef.current === np.item.id) return
-
-    loadedIdRef.current = np.item.id
-    setStatus('loading')
-    v.src = np.item.mp4Url
-    v.load()
-
-    const seekAndPlay = () => {
-      try {
-        v.currentTime = np.offsetSec
-      } catch {
-        /* some files disallow seeks until ready */
-      }
-      void v.play().catch(() => {
-        /* autoplay may be blocked until interaction */
-      })
-      setStatus('playing')
-    }
-
-    v.addEventListener('loadedmetadata', seekAndPlay, { once: true })
-    v.addEventListener('canplay', seekAndPlay, { once: true })
-    return () => {
-      v.removeEventListener('loadedmetadata', seekAndPlay)
-      v.removeEventListener('canplay', seekAndPlay)
-    }
-  }, [channel, np?.item.id, np?.item.mp4Url, np?.item.kind, np?.offsetSec])
-
-  const startOver = () => {
-    const v = videoRef.current
-    if (!v || !np || np.item.kind !== 'video') return
-    try {
-      v.currentTime = 0
-      void v.play().catch(() => {
-        /* ignore */
-      })
-    } catch {
-      /* ignore */
-    }
-  }
-
-  if (!channel) {
-    return (
-      <section className="player">
-        <div className="player-empty">select a channel</div>
-      </section>
-    )
-  }
-
-  const id = channelIdentity(channel)
-  const progressPct = np ? Math.min(100, Math.max(0, (np.offsetSec / np.item.durationSec) * 100)) : 0
-  const playerClass = 'player' + (crt ? ' crt-on' : '') + (vhs ? ' vhs-on' : '')
+  const id = channel && channelIdentity(channel)
+  const item = airing?.item
+  const card = airing && cardFor(airing, phase)
+  const tag = channel && item && shortTag(item, channel.name)
+  const upNext = airing ? nextUpLine(airing) : ''
+  const progressPct = airing
+    ? Math.min(100, Math.max(0, ((nowSec - airing.startSec) / airing.item.durationSec) * 100))
+    : 0
+  const canStartOver = phase === 'playing' || phase === 'buffering' || phase === 'paused' || phase === 'over'
 
   return (
-    <section className={playerClass}>
-      <div className="screen" onMouseMove={showInfo}>
-        {np?.item.kind === 'break' ? (
+    <section className={'player' + (crt ? ' crt-on' : '') + (vhs ? ' vhs-on' : '')}>
+      <div className="screen" onPointerMove={showInfo} onPointerDown={showInfo} onFocus={showInfo}>
+        {/* Always here, under any card: a new element would forget its volume and full screen. */}
+        <video
+          ref={videoRef}
+          className="video"
+          controls
+          playsInline
+          poster={card === 'break' ? undefined : item?.posterUrl}
+          aria-label={channel ? `${channel.name}: ${item?.title}` : 'TV'}
+          style={channel ? undefined : { visibility: 'hidden' }}
+        />
+        {!channel && <div className="player-empty">select a channel</div>}
+
+        {channel && id && item && card === 'break' && (
           <div className="break-card">
-            <div className="break-label">SHORT BREAK</div>
-            <div className="break-title">{np.item.title}</div>
+            <span className="badge" style={{ background: id.color }}>
+              {id.mono}
+            </span>
+            <div className="break-label">
+              {channel.number} {channel.name}
+            </div>
+            <div className="break-title">
+              {breakTitle(item)}. {upNext}
+            </div>
           </div>
-        ) : (
-          <video
-            ref={videoRef}
-            className="video"
-            controls
-            playsInline
-            poster={np?.item.posterUrl}
-          />
+        )}
+        {(card === 'trouble' || card === 'over') && (
+          <div className="standby">
+            <div className="standby-title">{card === 'trouble' ? 'TECHNICAL DIFFICULTIES' : 'END OF TAPE'}</div>
+            <div className="standby-note">
+              {card === 'trouble' ? 'Please stand by.' : 'Nothing left on this one.'} {upNext}
+            </div>
+          </div>
         )}
 
         <div className="fx scanlines" aria-hidden />
@@ -184,69 +134,83 @@ export function Player({
         <div className="fx flicker" aria-hidden />
         <canvas ref={noiseRef} className="fx noise" width={640} height={360} aria-hidden />
         <canvas ref={staticRef} className="fx static" width={640} height={360} aria-hidden />
-        {osd && (
-          <div className="osd">
-            <div className="osd-rec">
-              <span className="rec-dot">●</span> REC {new Date(nowSec * 1000).toLocaleTimeString([], { hour12: false })}
+        {channel && osd && <Osd nowSec={nowSec} paused={phase === 'paused'} />}
+
+        {card === 'power' && (
+          <button className="power" onClick={goLive}>
+            PRESS TO TURN ON THE TV
+          </button>
+        )}
+
+        {(badge === 'live' || card === 'break') && (
+          <div className="live">
+            <i /> LIVE
+          </div>
+        )}
+        {badge === 'behind' && (
+          <button className="live behind" onClick={goLive} title="Jump to what's on right now">
+            <i /> GO LIVE
+          </button>
+        )}
+
+        {channel && id && airing && item && (
+          <div className={'infobar' + (infoVisible ? '' : ' off')}>
+            <span className="badge" style={{ background: id.color }}>
+              {id.mono}
+            </span>
+            <div className="ib-mid">
+              <div className="ib-top">
+                {channel.number} {channel.name}
+              </div>
+              <div className="ib-title">{item.kind === 'break' ? breakTitle(item) : item.title}</div>
+              <div className="ib-meta">
+                {item.year ? `${item.year} · ` : ''}
+                {lengthLabel(item.durationSec)}
+                {item.decade ? ` · ${item.decade}` : ''}
+                {tag ? ` · ${tag}` : ''}
+              </div>
+              <div className="ib-prog">
+                <i style={{ width: `${progressPct}%` }} />
+              </div>
             </div>
-            <div className="osd-play">
-              PLAY ▶ <span className="osd-sp">SP</span>
+            <div className="ib-side">
+              <span className="led">{channel.number}</span>
+              <br />
+              <b>NEXT</b> {airing.next?.item.title ?? '—'}
+              <br />
+              {formatRemaining(airing.endSec - nowSec)} left
             </div>
           </div>
         )}
-
-        <div className="live">
-          <i /> LIVE
-        </div>
-
-        <div className={'infobar' + (infoVisible ? '' : ' off')}>
-          <span className="badge" style={{ background: id.color }}>
-            {id.mono}
-          </span>
-          <div className="ib-mid">
-            <div className="ib-top">
-              {channel.number} {channel.name}
-            </div>
-            <div className="ib-title">{np?.item.title}</div>
-            <div className="ib-meta">
-              {np?.item.year ? `${np.item.year} · ` : ''}
-              {Math.round((np?.item.durationSec ?? 0) / 60)} min
-              {np?.item.decade ? ` · ${np.item.decade}` : ''}
-              {np?.item.tags?.[0] ? ` · ${np.item.tags[0]}` : ''}
-            </div>
-            <div className="ib-prog">
-              <i style={{ width: `${progressPct}%` }} />
-            </div>
-          </div>
-          <div className="ib-side">
-            <span className="led">{channel.number}</span>
-            <br />
-            <b>NEXT</b> {np?.next?.title ?? '—'}
-            <br />
-            {np ? formatRemaining(np.remainingSec) : ''} left
-          </div>
-        </div>
       </div>
 
-      <div className="ctrl">
-        {onToggleFavorite && (
-          <button className="fav-btn" onClick={onToggleFavorite}>
+      <div className="sr-only" role="status">
+        {channel && airing ? announcement(channel, airing, card) : ''}
+      </div>
+
+      {channel && (
+        <div className="ctrl">
+          <button className="fav-btn" onClick={onToggleFavorite} aria-pressed={isFavorite}>
             {isFavorite ? '★' : '☆'} favorite
           </button>
-        )}
-        {np?.item.kind === 'video' && (
-          <button className="start-over" onClick={startOver}>
-            ↺ start over
+          {canStartOver && (
+            <button className="start-over" onClick={startOver}>
+              ↺ start over
+            </button>
+          )}
+          <button className="fx-btn" onClick={onCycleMode} title="Change the picture">
+            picture: {PICTURE_NAMES[mode]}
           </button>
-        )}
-        <button className="fx-btn" onClick={onCycleMode} title="Cycle picture mode">
-          picture: {mode}
-        </button>
-        <button className="fx-btn" onClick={onToggleOsd} title="Toggle VCR on-screen display">
-          osd: {osd ? 'on' : 'off'}
-        </button>
-        {status === 'loading' && <span className="ctrl-note">buffering…</span>}
-      </div>
+          <button className="fx-btn" onClick={onToggleOsd} aria-pressed={osd}>
+            VCR display: {osd ? 'on' : 'off'}
+          </button>
+          <button className="fx-btn" onClick={toggleClick} aria-pressed={clickOn}>
+            tuner click: {clickOn ? 'on' : 'off'}
+          </button>
+          {airing?.url && item && <SourceLink item={item} />}
+          {(phase === 'loading' || phase === 'buffering') && <span className="ctrl-note">buffering…</span>}
+        </div>
+      )}
     </section>
   )
 }

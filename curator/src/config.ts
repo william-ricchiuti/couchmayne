@@ -7,9 +7,14 @@ import type { Tier } from '@couchmayne/schedule'
 // (channel) and the global `exclude` ban identifiers; `breaks` inserts
 // interstitial cards every N programs.
 //
+// A `clean` channel never carries a grey item: whatever the search turns up
+// must declare a public-domain or CC BY/BY-SA licence, or come from a
+// collection marked `trustSource`.
+//
 // Loop depth = number of items × their durations. Block channels repeat
-// quickly on purpose; network channels have a high `maxItems` so they take
-// days to cycle. Raise `maxItems` to deepen a channel.
+// quickly on purpose; most others take between 6 and 24 hours to cycle.
+// To deepen a channel, raise `maxItems`, and `searchRows` with it: a search
+// can't fill more places than it returns.
 
 export interface ChannelDef {
   id: string
@@ -27,6 +32,15 @@ export interface ChannelDef {
     query: string
     sort?: string
   }
+  /**
+   * Take the channel's tier for searched items that declare no licence. This
+   * is an assumption about the collection being searched, not proof about any
+   * one film, so it is set only where the collection itself is known for
+   * public-domain material. Without it such items count as grey, and a clean
+   * channel turns them down. Items in `include` are taken as vouched for too,
+   * unless they declare a licence themselves: then that counts.
+   */
+  trustSource?: boolean
   /** Hard cap on *video* items per channel (breaks are added on top). */
   maxItems?: number
   /** Insert an interstitial "break" card every N programs. */
@@ -48,8 +62,66 @@ export interface CuratorConfig {
   concurrency: number
   /** Global ban-list of identifiers, applied to every channel. */
   exclude?: string[]
+  /** Identifiers that count as grey whatever licence their uploader declares. */
+  grey?: string[]
   channels: ChannelDef[]
 }
+
+// Films uploaded to archive.org's feature_films as if free to share, but which
+// are recent commercial releases or studio pictures whose copyright was
+// normally renewed, or foreign films of a kind whose US copyright came back in
+// 1996. Judged by title, studio and year, not looked up. Kept off the clean film channels.
+const notPublicDomain = [
+  // Horror
+  'its-alive-2009-dvdrip-xvid', // 2009 release, DVD rip
+  'hush-2008-dvdrip', // 2008 release, DVD rip
+  'count-yorga-vampire-1970', // American International, 1970
+  'diabolique.-1955', // French studio film, still sold
+  'dracula-prince-of-darkness-1966_20240606', // Hammer, 1966
+  'the-gorgon_202406', // Hammer, 1964
+  'hands-of-the-ripper-1971', // Hammer, 1971
+  'the-hound-of-the-baskevilles-1959', // Hammer, 1959
+  'devils-of-darkness-cauldron-of-blood', // Fox, 1965, and a 1970 release
+  'a-fiend-without-a-face', // MGM release, 1958
+  'monster-on-campus', // Universal, 1958
+  'frankenstein-1931-colorized', // Universal, 1931
+  'ants-1977-retro-horror-movie-robert-foxworth-lynda-day-george-gerald-gordon', // network TV film, 1977
+  'the-initation-of-sarah-1978', // network TV film, 1978
+  'halloweenmovietheme', // 1978 film theme, posted to advertise pirate streams
+  // Science fiction
+  'flesh-gordon_202309', // 1974 sex comedy
+  'wonderful-days-directors-cut', // 2003 release
+  'day-the-earth-caught-fire', // British studio film, 1961
+  'earth-vs-the-flying-saucers-color', // Columbia, 1956
+  'gamma-people-1956-colorized', // Columbia, 1956
+  'hand-of-death-1962', // Fox, 1962
+  // Film noir
+  '1947calcuttacalcutajohnfarrow', // Paramount, 1947
+  '1945-the-lost-weekend-dias-sin-huella-billy-wilder-vose', // Paramount, 1945
+  'fallenangel1945_202002', // Fox, 1945
+  'nightandthecity1950', // Fox, 1950
+  'moonrise1948_202002', // Republic, 1948
+  'mysterious-intruder-restored-colorized-1946-film-noir-imdb-score-6.3', // Columbia, 1946
+  'johnny-o-clock', // Columbia, 1947
+  'johnny-oclock-1947-restored-movie-720p-hd', // Columbia, 1947
+  'la-mascara-de-fuego-1941-vose-sellada', // Columbia, 1941 (The Face Behind the Mask)
+  '1956-autumn-leaves-hojas-de-otono-robert-aldrich-vose', // Columbia, 1956
+  'pushover-1954-restored-movie-720p-hd', // Columbia, 1954
+  'gilda-1946-restored-movie-720p-hd', // Columbia, 1946
+  'los-asesinos-1946-vose', // Universal, 1946 (The Killers)
+  'i-was-a-shoplifter-1950_202409', // Universal, 1950
+  'running-wild-1955', // Universal, 1955
+  'the-october-man-1947-colorized-movie-576p-sd', // Rank, 1947
+  // Comedy
+  'keeping-mum-dvdrip', // 2005 release, DVD rip
+  'armed-and-dangerous-1986_202510', // Columbia, 1986
+  'doctor_20250422', // Italian release, 1979
+  'Dr.OfSea', // Rank, 1955
+  'SoTheyWereMarried', // Columbia, 1936
+  // Westerns
+  'stagecoach-1939_202410', // United Artists, 1939
+  'videoplayback_20211216_2303', // Mexican release, 1976
+]
 
 export const config: CuratorConfig = {
   searchRows: 60,
@@ -58,7 +130,38 @@ export const config: CuratorConfig = {
   maxDurationSec: 8 * 60 * 60,
   requestDelayMs: 100,
   concurrency: 6,
-  exclude: [],
+  exclude: [
+    'ReneFielding', // not an exercise video
+    'christmas-eves-d.-d.-teoli-jr.-a.-c.', // adult
+    'CherryKnight', // adult
+    'stripper_variety_girls', // adult
+  ],
+  // Commercial TV and films that came marked as free to share, by someone who
+  // plainly couldn't say so.
+  grey: [
+    'CherylShuman_ChristmasinAppalachiawithCharlesKuraltCherylShuman_ChristmasinAppalachi',
+    'halloween.ii.2009.1080p.brrip.x264.yify',
+    'adisneyhalloween1983',
+    'halloween-cartoons-1985',
+    'gilda-1946-restored-movie-720p-hd',
+    'cruis-n-world-nintendo-64-n-64-pal-60-gameplay-full-demostration-attract-mode-re',
+    '83826165',
+    '83832138',
+    '87443344',
+    '87564780',
+    'wwe-velocity-january-4-2003-hallo-riched-480p-h-264-youtube',
+    'wwe-velocity-may-24-2003-hallo-riched-480p-h-264-youtube',
+    'wwe-velocity-september-18-2004-hallo-riched-480p-h-264-youtube',
+    'feasting.on.waves',
+    'iron-chef-s01-vostfr-1080p-hdlight-x265_',
+    'cn-july-13-2004',
+    'camp-lazlo-s-03-e-01-hello-summer-goodbye-camp-301',
+    'pokemon-indigo-league-season-1-1998',
+    'jbvo-episodes_202405',
+    'Supaidman',
+    'flavor-of-love-season-1-episode-1-reality-tv-full-episodes-480p',
+    'rock-of-love-charm-school-s-01-e-01',
+  ],
   channels: [
     // ---- Tentpoles ----
     {
@@ -68,6 +171,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Vintage industrial, educational and ephemeral films.',
       search: { query: 'collection:prelinger AND mediatype:movies', sort: 'downloads desc' },
+      trustSource: true,
       maxItems: 60,
     },
     {
@@ -140,6 +244,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Horror, monster and sci-fi movies, mostly public domain.',
       search: { query: 'collection:feature_films AND mediatype:movies AND subject:horror' },
+      exclude: notPublicDomain,
     },
     {
       id: 'christmas',
@@ -178,6 +283,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Public-domain spaceflight and science footage.',
       search: { query: 'collection:nasa AND mediatype:movies', sort: 'downloads desc' },
+      trustSource: true,
     },
     {
       id: 'sci-fi',
@@ -186,6 +292,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Classic science-fiction feature films.',
       search: { query: 'collection:feature_films AND mediatype:movies AND subject:"science fiction"' },
+      exclude: notPublicDomain,
     },
     {
       id: 'film-noir',
@@ -194,6 +301,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Crime, shadows and double-crosses.',
       search: { query: 'collection:feature_films AND mediatype:movies AND subject:"film noir"' },
+      exclude: notPublicDomain,
     },
     {
       id: 'comedy-classics',
@@ -202,6 +310,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Keaton, Chaplin, Laurel & Hardy, the Three Stooges and more.',
       search: { query: 'collection:feature_films AND mediatype:movies AND subject:comedy' },
+      exclude: notPublicDomain,
     },
     {
       id: 'westerns',
@@ -210,6 +319,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Public-domain oaters and frontier films.',
       search: { query: 'collection:feature_films AND mediatype:movies AND subject:western' },
+      exclude: notPublicDomain,
     },
     {
       id: 'cult-b',
@@ -310,6 +420,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Nature and wildlife documentaries and travelogues.',
       search: { query: 'collection:prelinger AND mediatype:movies AND subject:nature' },
+      trustSource: true,
     },
     {
       id: 'newsreels',
@@ -318,6 +429,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Historical newsreels and documentary footage.',
       search: { query: 'mediatype:movies AND subject:newsreel' },
+      exclude: ['funny_or_die_video_7b0ccac144'], // 2008 comedy sketch, not a newsreel
     },
     {
       id: 'avgeeks',
@@ -326,6 +438,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Classroom films and educational shorts.',
       search: { query: 'collection:avgeeks AND mediatype:movies' },
+      trustSource: true,
     },
     // ---- Weird & oddities ----
     {
@@ -343,6 +456,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Weird instructional, safety and training films.',
       search: { query: 'collection:prelinger AND mediatype:movies AND (subject:training OR subject:safety)' },
+      trustSource: true,
     },
     {
       id: 'commercials',
@@ -369,6 +483,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Public-domain government and military training films.',
       search: { query: 'collection:prelinger AND mediatype:movies AND subject:military' },
+      trustSource: true,
     },
     {
       id: 'early-cgi',
@@ -412,6 +527,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Mid-century travelogues and tourism films.',
       search: { query: 'collection:prelinger AND mediatype:movies AND (subject:travel OR subject:travelogue)' },
+      trustSource: true,
     },
 
     // ---- Grey soul tentpoles ----

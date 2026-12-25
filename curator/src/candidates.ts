@@ -1,78 +1,54 @@
-import { config } from './config.js'
+import { parseArgs } from 'node:util'
+import { search } from './archive.js'
+import { config, type CuratorConfig } from './config.js'
+import { isEntryPoint } from './entry.js'
+import { defaultHttp, type Http } from './http.js'
 
-const ADVANCED_SEARCH = 'https://archive.org/advancedsearch.php'
+const help = (cfg: CuratorConfig) => `Usage: npm run candidates -- <channel> [options]
+Lists what a channel's search finds on archive.org, in the order \`curate\` goes through it.
+  --limit <n>        how many to list (default: ${cfg.searchRows}, as many as \`curate\` looks at)
+  --sort <order>     another order, such as "downloads desc" (default: the channel's own)
 
-interface CandidateDoc {
-  identifier?: string
-  title?: string
-  year?: string
-  downloads?: number
-  mediatype?: string
+Channels: ${cfg.channels.map((c) => c.id).join(', ')}
+`
+
+export interface CandidatesDeps {
+  cfg?: CuratorConfig
+  http?: Http
+  log?: (message: string) => void
 }
 
-async function listCandidates(channelId: string, limit: number, sort: string): Promise<void> {
-  const def = config.channels.find((c) => c.id === channelId)
-  if (!def) {
-    console.error(`Unknown channel: "${channelId}".`)
-    console.error(`Valid: ${config.channels.map((c) => c.id).join(', ')}`)
-    process.exit(1)
-  }
-
-  const query = def.search?.query
-  if (!query) {
-    console.log(`"${def.name}" has no search query (it is include-only). Curate via \`include\`.\n`)
-    return
-  }
-
-  const params = new URLSearchParams()
-  params.set('q', query)
-  params.set('output', 'json')
-  params.set('rows', String(limit))
-  if (sort) params.set('sort', sort)
-  for (const f of ['identifier', 'title', 'year', 'downloads', 'mediatype']) {
-    params.append('fl[]', f)
-  }
-
-  const url = `${ADVANCED_SEARCH}?${params.toString()}`
-  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) })
-  if (!res.ok) throw new Error(`search failed: ${res.status}`)
-  const data = (await res.json()) as { response?: { numFound?: number; docs?: CandidateDoc[] } }
-  const docs = data.response?.docs ?? []
-
-  console.log(`\n${def.name}  (${def.id})  ·  channel ${def.number}  ·  tier ${def.tier}`)
-  console.log(`query: ${query}`)
-  console.log(`sort: ${sort || 'relevance'}  ·  showing ${docs.length} of ${data.response?.numFound ?? '?'}\n`)
-
-  docs.forEach((d, i) => {
-    const title = d.title ?? '(untitled)'
-    const year = d.year ?? '----'
-    const dl = d.downloads != null ? d.downloads.toLocaleString() : '?'
-    console.log(`${String(i + 1).padStart(3)}. ${title}  (${year})  · ${dl} dl  · ${d.identifier}`)
+export async function main(argv: string[], deps: CandidatesDeps = {}): Promise<void> {
+  const { cfg = config, http = defaultHttp, log = console.log } = deps
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: { limit: { type: 'string' }, sort: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
   })
+  if (values.help) return log(help(cfg))
+  if (positionals.length !== 1) throw new Error(`Name one channel.\n\n${help(cfg)}`)
 
-  console.log(`\nReply with picks, e.g.:  keep 1,3,5 in order · ban 2,4 · break every 4 · maxItems 20`)
+  const def = cfg.channels.find((c) => c.id === positionals[0])
+  if (!def) throw new Error(`Unknown channel: ${positionals[0]}\n\n${help(cfg)}`)
+  const rows = Number(values.limit ?? cfg.searchRows)
+  if (!Number.isInteger(rows) || rows < 1) throw new Error('--limit needs a whole number above 0')
+  if (!def.search) return log(`${def.name} has no search: its programs are listed by hand under \`include\`.`)
+
+  const sort = values.sort ?? def.search.sort
+  const { hits, total } = await search(def.search.query, { rows, sort, fields: ['title', 'year', 'downloads'] }, http)
+
+  log(`\n${def.name} (${def.id}), channel ${def.number}, ${def.tier}`)
+  log(`search: ${def.search.query}`)
+  log(`order: ${sort ?? 'relevance'}; showing ${hits.length} of ${total ?? '?'}\n`)
+  hits.forEach(({ identifier, title, year, downloads }, i) => {
+    log(`${String(i + 1).padStart(3)}. ${title ?? '(untitled)'} (${year ?? 'no year'}), ${downloads?.toLocaleString('en') ?? '?'} downloads: ${identifier}`)
+  })
+  log('\nTo pin or bar one, add its id to `include` or `exclude` in curator/src/config.ts and rebuild the channel.')
 }
 
-function main(): void {
-  const argv = process.argv.slice(2)
-  const channelId = argv[0]
-  if (!channelId || channelId === '--help' || channelId === '-h') {
-    console.log(`Usage: tsx src/candidates.ts <channel-id> [--limit N] [--sort "downloads desc"]
-Channels: ${config.channels.map((c) => c.id).join(', ')}`)
-    process.exit(0)
-  }
-
-  let limit = 60
-  let sort = 'downloads desc'
-  for (let i = 1; i < argv.length; i++) {
-    if (argv[i] === '--limit') limit = Number.parseInt(argv[++i], 10) || 60
-    else if (argv[i] === '--sort') sort = argv[++i]
-  }
-
-  listCandidates(channelId, limit, sort).catch((err) => {
-    console.error(err)
-    process.exit(1)
+if (isEntryPoint(import.meta.url)) {
+  main(process.argv.slice(2)).catch((err: Error) => {
+    console.error(err.message)
+    process.exitCode = 1
   })
 }
-
-main()

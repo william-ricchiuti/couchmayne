@@ -1,4 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#1a1a2e"/>
-  <text x="16" y="22" font-family="monospace" font-size="18" font-weight="bold" fill="#7fff00" text-anchor="middle">TV</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <rect width="32" height="32" rx="5" fill="#24125e" shape-rendering="auto"/>
+  <path fill="#aab6e0" d="M11 2h1v1h-1z"/>
+  <path fill="#aab6e0" d="M20 2h1v1h-1z"/>
+  <path fill="#aab6e0" d="M12 3h1v1h-1z"/>
+  <path fill="#aab6e0" d="M19 3h1v1h-1z"/>
+  <path fill="#aab6e0" d="M13 4h1v1h-1z"/>
+  <path fill="#aab6e0" d="M18 4h1v1h-1z"/>
+  <path fill="#aab6e0" d="M14 5h1v1h-1z"/>
+  <path fill="#aab6e0" d="M17 5h1v1h-1z"/>
+  <path fill="#ffd23f" d="M6 6h20v1h-20z"/>
+  <path fill="#ffd23f" d="M6 7h19v1h-19z"/>
+  <path fill="#ff8c1a" d="M25 7h1v11h-1z"/>
+  <path fill="#ffd23f" d="M6 8h2v9h-2z"/>
+  <path fill="#0a0516" d="M8 8h16v1h-16z"/>
+  <path fill="#ffd23f" d="M24 8h1v9h-1z"/>
+  <path fill="#0a0516" d="M8 9h1v7h-1z"/>
+  <path fill="#f2f5ff" d="M9 9h2v7h-2z"/>
+  <path fill="#ffd23f" d="M11 9h2v7h-2z"/>
+  <path fill="#4dd0e1" d="M13 9h2v7h-2z"/>
+  <path fill="#7ed957" d="M15 9h2v7h-2z"/>
+  <path fill="#ff6b9d" d="M17 9h2v7h-2z"/>
+  <path fill="#ff4b5c" d="M19 9h2v7h-2z"/>
+  <path fill="#3a6ee8" d="M21 9h2v7h-2z"/>
+  <path fill="#0a0516" d="M23 9h1v7h-1z"/>
+  <path fill="#0a0516" d="M8 16h16v1h-16z"/>
+  <path fill="#ffd23f" d="M6 17h19v1h-19z"/>
+  <path fill="#ff8c1a" d="M6 18h20v1h-20z"/>
+  <path fill="#cdb2ff" d="M6 20h20v1h-20z"/>
+  <path fill="#b48cf0" d="M5 21h10v1h-10z"/>
+  <path fill="#7d56c4" d="M15 21h2v6h-2z"/>
+  <path fill="#b48cf0" d="M17 21h10v1h-10z"/>
+  <path fill="#cdb2ff" d="M3 22h3v5h-3z"/>
+  <path fill="#b48cf0" d="M6 22h9v5h-9z"/>
+  <path fill="#b48cf0" d="M17 22h9v5h-9z"/>
+  <path fill="#cdb2ff" d="M26 22h3v5h-3z"/>
+  <path fill="#7d56c4" d="M3 27h26v1h-26z"/>
+  <path fill="#0a0516" d="M5 28h2v1h-2z"/>
+  <path fill="#0a0516" d="M25 28h2v1h-2z"/>
 </svg>

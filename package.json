@@ -10,16 +10,20 @@
   ],
   "scripts": {
     "build:schedule": "npm run build -w schedule",
-    "curate": "npm run build:schedule && npm run start -w curator",
-    "monitor": "npm run build:schedule && npm run monitor -w curator",
-    "test": "npm run test -w schedule && npm run test -w curator",
-    "dev": "npm run dev -w web",
+    "curate": "npm run build:schedule && tsx curator/src/index.ts",
+    "monitor": "npm run build:schedule && tsx curator/src/monitor.ts",
+    "test": "npm run build:schedule && npm run test -w schedule && npm run test -w curator && npm run test -w web && node roku/check.mjs",
+    "dev": "npm run build:schedule && npm run dev -w web",
     "build": "npm run build:schedule && npm run build -w web",
-    "preview": "npm run preview -w web"
+    "preview": "npm run preview -w web",
+    "candidates": "npm run build:schedule && tsx curator/src/candidates.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.1",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }

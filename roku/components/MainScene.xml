@@ -1,46 +1,90 @@
 <?xml version="1.0" encoding="utf-8" ?>
+<!-- Laid out for 1920x1080. Text and lists stay inside x 96-1824, y 54-1026, which old TVs don't crop. -->
 <component name="MainScene" extends="Scene">
+    <script type="text/brightscript" uri="pkg:/components/config.brs" />
+    <script type="text/brightscript" uri="pkg:/components/schedule.brs" />
     <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
     <children>
         <DataLoader id="loader" />
+
         <Video
             id="video"
             width="1920"
             height="1080"
-            translation="[0,0]"
+            enableUI="false"
             enableTrickPlay="false" />
-        <Rectangle
-            id="scrim"
-            width="1920"
-            height="1080"
-            color="0x000000B0" />
-        <Label
-            id="nowTitle"
-            translation="[420,880]"
-            width="1440"
-            color="0xFFFFFF"
-            font="font:LargeSystemFont"
-            text="" />
-        <Label
-            id="nextTitle"
-            translation="[420,940]"
-            width="1440"
-            color="0xAAAAAA"
-            font="font:MediumSystemFont"
-            text="" />
-        <LabelList
-            id="channelList"
-            translation="[40,60]"
-            itemSize="[360,56]"
-            itemSpacing="[0,6]"
-            width="360"
-            height="620" />
-        <Label
-            id="status"
-            translation="[420,880]"
-            width="1200"
-            color="0xCCCCCC"
-            font="font:LargeSystemFont"
-            text="Loading channels..." />
+
+        <!-- Full-screen card: loading, breaks and technical difficulties. -->
+        <Group id="card">
+            <Rectangle width="1920" height="1080" color="0x1A0A3EFF" />
+            <Group id="cardBody">
+                <Rectangle translation="[0,250]" width="166" height="150" color="0xF2F5FFFF" />
+                <Rectangle translation="[166,250]" width="166" height="150" color="0xFFD23FFF" />
+                <Rectangle translation="[332,250]" width="166" height="150" color="0x3AD1C8FF" />
+                <Rectangle translation="[498,250]" width="166" height="150" color="0x7BC86CFF" />
+                <Rectangle translation="[664,250]" width="166" height="150" color="0xB48CF0FF" />
+                <Rectangle translation="[830,250]" width="166" height="150" color="0xFF4B5CFF" />
+                <Rectangle translation="[996,250]" width="164" height="150" color="0x144A92FF" />
+                <Label id="cardTitle" translation="[0,450]" width="1160" horizAlign="center" color="0xFFD23FFF">
+                    <Font role="font" uri="pkg:/fonts/PixelifySans-Medium.ttf" size="72" />
+                </Label>
+                <Label
+                    id="cardNote"
+                    translation="[0,560]"
+                    width="1160"
+                    height="170"
+                    horizAlign="center"
+                    wrap="true"
+                    color="0xF2F5FFFF"
+                    font="font:MediumSystemFont" />
+            </Group>
+        </Group>
+
+        <Label id="tuning" translation="[1424,60]" width="400" horizAlign="right" color="0x7FFF00FF" text="TUNING..." visible="false">
+            <Font role="font" uri="pkg:/fonts/PixelifySans-Medium.ttf" size="44" />
+        </Label>
+
+        <!-- What's on: beside the guide, or alone as a banner after a channel change. -->
+        <Group id="info" visible="false">
+            <Rectangle translation="[0,770]" width="1920" height="310" color="0x0A0516D9" />
+            <Rectangle translation="[0,770]" width="1920" height="4" color="0x3A4A8AFF" />
+            <Group id="infoText">
+                <Label id="infoChannel" translation="[0,792]" width="1124" color="0xFFD23FFF">
+                    <Font role="font" uri="pkg:/fonts/PixelifySans-Medium.ttf" size="44" />
+                </Label>
+                <Label id="infoTitle" translation="[0,856]" width="1124" color="0xF2F5FFFF" font="font:LargeBoldSystemFont" />
+                <Label id="infoTime" translation="[0,922]" width="1124" color="0x3AD1C8FF" font="font:SmallSystemFont" />
+                <Label id="infoNext" translation="[0,970]" width="1124" color="0xAAB6E0FF" font="font:SmallSystemFont" />
+            </Group>
+        </Group>
+
+        <Group id="guide">
+            <Rectangle width="640" height="1080" color="0x0A0516E6" />
+            <Rectangle translation="[640,0]" width="4" height="1080" color="0x3A4A8AFF" />
+            <Label translation="[96,60]" width="520" color="0xFFD23FFF" text="CouchMayne">
+                <Font role="font" uri="pkg:/fonts/PixelifySans-Medium.ttf" size="60" />
+            </Label>
+            <LabelList
+                id="channelList"
+                translation="[96,160]"
+                itemSize="[520,62]"
+                itemSpacing="[0,4]"
+                numRows="13"
+                vertFocusAnimationStyle="floatingFocus"
+                color="0xF2F5FFFF"
+                focusedColor="0x0A0516FF"
+                focusBitmapBlendColor="0xFFD23FFF">
+                <Font role="font" uri="pkg:/fonts/PixelifySans-Medium.ttf" size="32" />
+                <Font role="focusedFont" uri="pkg:/fonts/PixelifySans-Medium.ttf" size="32" />
+            </LabelList>
+        </Group>
+
+        <!-- Scrolling settles before a channel is tuned, so passing by one doesn't load it. -->
+        <Timer id="tuneTimer" duration="0.6" />
+        <Timer id="programTimer" duration="60" />
+        <Timer id="retryTimer" duration="5" />
+        <Timer id="stallTimer" duration="45" />
+        <Timer id="hideTimer" duration="7" />
+        <Timer id="bannerTimer" duration="5" />
     </children>
 </component>

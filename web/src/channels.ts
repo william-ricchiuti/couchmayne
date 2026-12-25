@@ -5,34 +5,63 @@ interface Identity {
   mono: string
 }
 
-const PALETTE = [
-  '#35c9b8', '#ff9f2e', '#b48cf0', '#4dd0e1', '#7ed957',
-  '#ff6b9d', '#ffd23f', '#ff8c1a', '#3a6ee8', '#ff4b5c',
-]
+const TEAL = '#35c9b8'
+const CYAN = '#4dd0e1'
+const BLUE = '#5a8bff'
+const PURPLE = '#b48cf0'
+const PINK = '#ff6b9d'
+const RED = '#ff4b5c'
+const ORANGE = '#ff8c1a'
+const AMBER = '#ff9f2e'
+const GOLD = '#ffd23f'
+const GREEN = '#7ed957'
 
-// Curated identity for the tentpole/branded channels; everything else
-// falls back to a palette color + derived monogram.
+const PALETTE = [TEAL, AMBER, PURPLE, CYAN, GREEN, PINK, GOLD, ORANGE, BLUE, RED]
+
+// Every channel in the lineup has its own letters, and no two neighbours in the
+// list share a colour. A channel added to the data but not here still gets a
+// palette colour and initials taken from its name.
 const IDENTITIES: Record<string, Identity> = {
-  'cartoon-network': { color: '#35c9b8', mono: 'CN' },
-  nickelodeon: { color: '#ff9f2e', mono: 'NK' },
-  'public-access': { color: '#b48cf0', mono: 'PA' },
-  'saturday-morning': { color: '#4dd0e1', mono: 'SM' },
-  'creature-features': { color: '#7ed957', mono: 'CF' },
-  'trashy-reality': { color: '#ff6b9d', mono: 'TR' },
-  'music-videos': { color: '#ff4b5c', mono: 'MV' },
-  'looney-tunes': { color: '#ffd23f', mono: 'LT' },
-  'twilight-zone': { color: '#3a6ee8', mono: 'TZ' },
-  wrestling: { color: '#ff8c1a', mono: 'WR' },
-  'food-network': { color: '#7ed957', mono: 'FN' },
-  superheroes: { color: '#3a6ee8', mono: 'SH' },
-  nasa: { color: '#4dd0e1', mono: 'NA' },
-  prelinger: { color: '#ff8c1a', mono: 'PR' },
-  christmas: { color: '#ff4b5c', mono: 'XM' },
-  halloween: { color: '#ff8c1a', mono: 'HW' },
-  'toonami-anime': { color: '#b48cf0', mono: 'AN' },
-  'game-shows': { color: '#ffd23f', mono: 'GS' },
-  'retro-sports': { color: '#7ed957', mono: 'SP' },
-  cooking: { color: '#ff9f2e', mono: 'CK' },
+  prelinger: { color: ORANGE, mono: 'PR' },
+  'saturday-morning': { color: CYAN, mono: 'SM' },
+  'public-access': { color: PURPLE, mono: 'PA' },
+  'creature-features': { color: GREEN, mono: 'CF' },
+  christmas: { color: RED, mono: 'XM' },
+  halloween: { color: ORANGE, mono: 'HW' },
+  'classic-cartoons': { color: PINK, mono: 'CC' },
+  nasa: { color: CYAN, mono: 'NA' },
+  'sci-fi': { color: PURPLE, mono: 'SF' },
+  'film-noir': { color: BLUE, mono: 'NR' },
+  'comedy-classics': { color: GOLD, mono: 'HA' },
+  westerns: { color: AMBER, mono: 'WS' },
+  'cult-b': { color: RED, mono: 'CB' },
+  'looney-tunes': { color: GOLD, mono: 'LT' },
+  'classic-tv': { color: TEAL, mono: 'TV' },
+  'game-shows': { color: GOLD, mono: 'GS' },
+  'retro-sports': { color: GREEN, mono: 'SP' },
+  'late-night': { color: BLUE, mono: 'LN' },
+  'toonami-anime': { color: PURPLE, mono: 'AN' },
+  nature: { color: GREEN, mono: 'NW' },
+  newsreels: { color: AMBER, mono: 'NH' },
+  avgeeks: { color: TEAL, mono: 'AV' },
+  'local-news': { color: BLUE, mono: 'WX' },
+  'vhs-oddities': { color: PINK, mono: 'VH' },
+  commercials: { color: GOLD, mono: 'AD' },
+  'home-movies': { color: AMBER, mono: 'HM' },
+  'government-military': { color: GREEN, mono: 'GM' },
+  'early-cgi': { color: CYAN, mono: 'CG' },
+  'computer-chronicles': { color: TEAL, mono: 'PC' },
+  cooking: { color: AMBER, mono: 'CK' },
+  aerobics: { color: PINK, mono: 'AE' },
+  travel: { color: CYAN, mono: 'TT' },
+  'twilight-zone': { color: BLUE, mono: 'TZ' },
+  wrestling: { color: ORANGE, mono: 'WR' },
+  'music-videos': { color: RED, mono: 'MV' },
+  'food-network': { color: GREEN, mono: 'FN' },
+  'cartoon-network': { color: TEAL, mono: 'CN' },
+  superheroes: { color: BLUE, mono: 'SH' },
+  nickelodeon: { color: AMBER, mono: 'NK' },
+  'trashy-reality': { color: PINK, mono: 'TR' },
 }
 
 function deriveMono(name: string): string {
@@ -41,8 +70,8 @@ function deriveMono(name: string): string {
   return words.slice(0, 2).map((w) => w[0]).join('')
 }
 
-export function channelIdentity(channel: Channel, index = channel.number): Identity {
+export function channelIdentity(channel: Pick<Channel, 'id' | 'name' | 'number'>): Identity {
   const curated = IDENTITIES[channel.id]
   if (curated) return curated
-  return { color: PALETTE[index % PALETTE.length], mono: deriveMono(channel.name) }
+  return { color: PALETTE[channel.number % PALETTE.length], mono: deriveMono(channel.name) }
 }
