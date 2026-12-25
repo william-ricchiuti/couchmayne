@@ -5,6 +5,7 @@ import { EpgGrid } from './components/EpgGrid'
 import { Player } from './components/Player'
 import { useOsd, usePictureMode } from './hooks/usePictureMode'
 import { channelIdentity } from './channels'
+import { headerClock } from './clock'
 
 const DATA_URL = '/data/channels.json'
 const SHOW_GREY_KEY = 'couchmayne-show-grey'
@@ -219,18 +220,6 @@ export default function App() {
     )
   }
 
-  const now = new Date(nowSec * 1000)
-  const clock = now
-    .toLocaleString([], {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    })
-    .toUpperCase()
-
   return (
     <div className="app">
       <div className="colorbar" />
@@ -262,7 +251,7 @@ export default function App() {
           <input type="checkbox" checked={showGrey} onChange={toggleGrey} />
           <span>grey</span>
         </label>
-        <span className="clock">{clock}</span>
+        <span className="clock">{headerClock(nowSec)}</span>
       </header>
 
       {q !== '' && (
@@ -304,7 +293,7 @@ export default function App() {
 
       {view === 'guide' ? (
         <div className="layout-wide">
-          <EpgGrid channels={visible} epoch={doc.epoch} nowSec={nowSec} onSelect={tuneTo} />
+          <EpgGrid channels={visible} epoch={doc.epoch} nowSec={nowSec} selectedId={selected?.id ?? null} onSelect={tuneTo} />
         </div>
       ) : (
         <div className="layout">
