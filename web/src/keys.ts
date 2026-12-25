@@ -36,14 +36,14 @@ export function isTextField(target: unknown): boolean {
   return el?.tagName === 'TEXTAREA' || el?.tagName === 'SELECT' || el?.isContentEditable === true
 }
 
-const SURF: Record<string, -1 | 1> = {
-  ArrowUp: -1,
-  PageUp: -1,
-  ChannelUp: -1,
-  ArrowDown: 1,
-  PageDown: 1,
-  ChannelDown: 1,
-}
+const SURF = new Map<string, -1 | 1>([
+  ['ArrowUp', -1],
+  ['PageUp', -1],
+  ['ChannelUp', -1],
+  ['ArrowDown', 1],
+  ['PageDown', 1],
+  ['ChannelDown', 1],
+])
 
 export function keyAction(e: KeyPress): KeyAction | null {
   if (e.ctrlKey || e.metaKey || e.altKey || isComposing(e)) return null
@@ -54,11 +54,12 @@ export function keyAction(e: KeyPress): KeyAction | null {
   if (e.key === '/') return { type: 'search' }
   if (e.key === 'f' || e.key === 'F') return { type: 'favorite' }
   if (e.key === 'Enter') return { type: 'enter' }
-  if (Object.hasOwn(SURF, e.key) && !e.shiftKey) {
+  const step = SURF.get(e.key)
+  if (step && !e.shiftKey) {
     // The video's own controls use the arrows for volume.
     const onVideo = (e.target as { tagName?: string } | null)?.tagName === 'VIDEO'
     if (onVideo && e.key.startsWith('Arrow')) return null
-    return { type: 'surf', step: SURF[e.key] }
+    return { type: 'surf', step }
   }
   return null
 }
@@ -92,6 +93,12 @@ export function surf<T extends Numbered>(list: T[], tuned: Numbered | null, step
   if (!tuned) return list[0]
   if (step > 0) return list.find((c) => c.number > tuned.number) ?? list[0]
   return list.filter((c) => c.number < tuned.number).pop() ?? list[list.length - 1]
+}
+
+/** The channel closest to a number, for when the tuned one has gone off the air. */
+export function nearest<T extends Numbered>(list: T[], number: number): T | null {
+  const distance = (c: T) => Math.abs(c.number - number)
+  return list.reduce<T | null>((best, c) => (best && distance(best) <= distance(c) ? best : c), null)
 }
 
 export type DialResult = { type: 'wait' } | { type: 'tune'; number: number } | { type: 'unknown' }

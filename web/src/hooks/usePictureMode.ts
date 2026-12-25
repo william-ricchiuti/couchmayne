@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { store, stored } from '../storage'
 
 export type PictureMode = 'off' | 'crt' | 'vhs' | 'crt-vhs'
 
@@ -10,56 +11,30 @@ export const PICTURE_NAMES: Record<PictureMode, string> = {
 }
 
 const PICTURE_KEY = 'couchmayne-picture'
+const OSD_KEY = 'couchmayne-osd'
 const MODES: PictureMode[] = ['off', 'crt', 'vhs', 'crt-vhs']
 
-function isPictureMode(v: string | null): v is PictureMode {
-  return v === 'off' || v === 'crt' || v === 'vhs' || v === 'crt-vhs'
-}
-
 export function usePictureMode() {
-  const [mode, setModeState] = useState<PictureMode>(() => {
-    try {
-      const v = localStorage.getItem(PICTURE_KEY)
-      if (isPictureMode(v)) return v
-    } catch {
-      /* storage blocked */
-    }
-    return 'off'
+  const [mode, setMode] = useState<PictureMode>(() => {
+    const saved = stored(PICTURE_KEY)
+    return MODES.find((m) => m === saved) ?? 'off'
   })
 
-  const setMode = useCallback((m: PictureMode) => {
-    setModeState(m)
-    try {
-      localStorage.setItem(PICTURE_KEY, m)
-    } catch {
-      /* storage blocked */
-    }
-  }, [])
-
   const cycle = useCallback(() => {
-    setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length])
-  }, [mode, setMode])
+    const next = MODES[(MODES.indexOf(mode) + 1) % MODES.length]
+    setMode(next)
+    store(PICTURE_KEY, next)
+  }, [mode])
 
-  return { mode, setMode, cycle }
+  return { mode, cycle }
 }
 
 export function useOsd() {
-  const OSD_KEY = 'couchmayne-osd'
-  const [osd, setOsdState] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(OSD_KEY) === '1'
-    } catch {
-      return false
-    }
-  })
+  const [osd, setOsd] = useState(() => stored(OSD_KEY) === '1')
 
   const toggle = useCallback(() => {
-    setOsdState((v) => {
-      try {
-        localStorage.setItem(OSD_KEY, v ? '0' : '1')
-      } catch {
-        /* storage blocked */
-      }
+    setOsd((v) => {
+      store(OSD_KEY, v ? '0' : '1')
       return !v
     })
   }, [])

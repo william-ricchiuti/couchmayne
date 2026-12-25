@@ -7,10 +7,12 @@ import { SearchResults, moveInSearch } from './components/SearchResults'
 import { Standby } from './components/Standby'
 import { useOsd, usePictureMode } from './hooks/usePictureMode'
 import { headerClock } from './clock'
-import { isComposing, surf } from './keys'
+import { focusTuned, useKeepFocus } from './focus'
+import { isComposing, nearest, surf } from './keys'
 import { findPrograms } from './lineup'
 import { watchSchedule } from './schedule-doc'
 import type { ScheduleWatcher } from './schedule-doc'
+import { store, stored } from './storage'
 import { useRemote } from './useRemote'
 
 const SHOW_GREY_KEY = 'couchmayne-show-grey'
@@ -52,8 +54,7 @@ function useScheduleDoc() {
 function useFavorites() {
   const [favorites, setFavorites] = useState<Set<string>>(() => {
     try {
-      const raw = localStorage.getItem(FAVORITES_KEY)
-      return new Set(raw ? (JSON.parse(raw) as string[]) : [])
+      return new Set(JSON.parse(stored(FAVORITES_KEY) ?? '[]') as string[])
     } catch {
       return new Set<string>()
     }
@@ -64,11 +65,7 @@ function useFavorites() {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
-      try {
-        localStorage.setItem(FAVORITES_KEY, JSON.stringify([...next]))
-      } catch {
-        /* storage blocked */
-      }
+      store(FAVORITES_KEY, JSON.stringify([...next]))
       return next
     })
   }, [])
@@ -79,31 +76,19 @@ function useFavorites() {
 export default function App() {
   const { doc, error, retry } = useScheduleDoc()
   const { favorites, toggleFavorite } = useFavorites()
-  const [showGrey, setShowGrey] = useState<boolean>(() => {
-    try {
-      const v = localStorage.getItem(SHOW_GREY_KEY)
-      return v === null ? true : v === '1'
-    } catch {
-      return true
-    }
-  })
+  const [showGrey, setShowGrey] = useState(() => stored(SHOW_GREY_KEY) !== '0')
   const [favOnly, setFavOnly] = useState(false)
-  const [selectedId, setSelectedId] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(LAST_CHANNEL_KEY)
-    } catch {
-      return null
-    }
-  })
+  const [selectedId, setSelectedId] = useState(() => stored(LAST_CHANNEL_KEY))
   const [query, setQuery] = useState('')
   const [view, setView] = useState<'now' | 'guide'>('now')
   const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000))
   const searchRef = useRef<HTMLInputElement>(null)
   /** What had focus before the search box, to go back to on Escape. */
   const beforeSearch = useRef<HTMLElement | null>(null)
-  const focusTuned = useRef(false)
+  const toFocusTuned = useRef(false)
   const { mode, cycle } = usePictureMode()
   const { osd, toggle: toggleOsd } = useOsd()
+  useKeepFocus()
 
   useEffect(() => {
     const id = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000)
@@ -112,31 +97,20 @@ export default function App() {
 
   const toggleGrey = useCallback(() => {
     setShowGrey((v) => {
-      const next = !v
-      try {
-        localStorage.setItem(SHOW_GREY_KEY, next ? '1' : '0')
-      } catch {
-        /* storage blocked */
-      }
-      return next
+      store(SHOW_GREY_KEY, v ? '0' : '1')
+      return !v
     })
   }, [])
 
   const selectChannel = useCallback((id: string) => {
     setSelectedId(id)
-    try {
-      localStorage.setItem(LAST_CHANNEL_KEY, id)
-    } catch {
-      /* storage blocked */
-    }
+    store(LAST_CHANNEL_KEY, id)
   }, [])
 
   const tuneTo = useCallback(
     (id: string) => {
       selectChannel(id)
       setView('now')
-      // The guide is about to go, and the keyboard focus in it.
-      if (document.activeElement?.closest('.epg')) focusTuned.current = true
     },
     [selectChannel],
   )
@@ -147,8 +121,11 @@ export default function App() {
   )
 
   // Search and favorites decide which rows are listed, never which channel is
-  // on. Hiding the off-air tapes does take their channels off the air.
-  const selected = channels.find((c) => c.id === selectedId) ?? channels[0] ?? null
+  // on. Hiding the off-air tapes does take their channels off the air, and leaves
+  // the TV on the closest one that is still there.
+  const selected =
+    channels.find((c) => c.id === selectedId) ??
+    nearest(channels, doc?.channels.find((c) => c.id === selectedId)?.number ?? 0)
 
   const q = query.trim().toLowerCase()
 
@@ -167,7 +144,7 @@ export default function App() {
   const pickResult = (id: string) => {
     tuneTo(id)
     setQuery('')
-    focusTuned.current = true
+    toFocusTuned.current = true
   }
 
   const title = selected && `${selected.name} (${selected.number}) · CouchMayne`
@@ -175,14 +152,16 @@ export default function App() {
     if (title) document.title = title
   }, [title])
 
-  // What was pressed may be gone from the page, so hand focus to the channel
-  // it tuned, or to the TV if a filter hides that row.
+  // Once the page shows the new channel.
   useEffect(() => {
-    if (!focusTuned.current) return
-    focusTuned.current = false
-    const row = document.querySelector<HTMLElement>('main [aria-current="true"]')
-    ;(row ?? document.getElementById('tv'))?.focus({ preventScroll: true })
+    if (!toFocusTuned.current) return
+    toFocusTuned.current = false
+    focusTuned()
   })
+
+  const toggleSelected = () => {
+    if (selected) toggleFavorite(selected.id)
+  }
 
   const dial = useRemote({
     numbers: channels.map((c) => c.number),
@@ -195,11 +174,9 @@ export default function App() {
       if (!next) return
       selectChannel(next.id)
       // So that Enter turns on this channel instead of pressing "Guide" again.
-      if (view === 'guide') focusTuned.current = true
+      if (view === 'guide') toFocusTuned.current = true
     },
-    onFavorite: () => {
-      if (selected) toggleFavorite(selected.id)
-    },
+    onFavorite: toggleSelected,
     onSearch: () => searchRef.current?.focus(),
     onEscape: () => {
       setQuery('')
@@ -367,7 +344,7 @@ export default function App() {
             mode={mode}
             osd={osd}
             isFavorite={selected ? favorites.has(selected.id) : false}
-            onToggleFavorite={selected ? () => toggleFavorite(selected.id) : undefined}
+            onToggleFavorite={toggleSelected}
             onCycleMode={cycle}
             onToggleOsd={toggleOsd}
           />

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { store, stored } from '../storage'
 
 const CLICK_KEY = 'couchmayne-tuner-click'
 
@@ -11,7 +12,8 @@ function audioContext(): AudioContext | null {
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
   if (!AC) return null
   if (!shared) shared = new AC()
-  if (shared.state === 'suspended') void shared.resume()
+  // Not only 'suspended': an iPhone says 'interrupted' after a call or another app.
+  if (shared.state !== 'running') shared.resume().catch(() => {})
   return shared
 }
 
@@ -62,13 +64,7 @@ export function useTunerSound(
   channelId: string | null,
   videoRef: React.RefObject<HTMLVideoElement | null>,
 ) {
-  const [clickOn, setClickOn] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(CLICK_KEY) !== '0'
-    } catch {
-      return true
-    }
-  })
+  const [clickOn, setClickOn] = useState(() => stored(CLICK_KEY) !== '0')
   const last = useRef(channelId)
 
   useEffect(() => {
@@ -83,11 +79,7 @@ export function useTunerSound(
   const toggleClick = useCallback(() => {
     const next = !clickOn
     setClickOn(next)
-    try {
-      localStorage.setItem(CLICK_KEY, next ? '1' : '0')
-    } catch {
-      /* storage blocked */
-    }
+    store(CLICK_KEY, next ? '1' : '0')
   }, [clickOn])
 
   return { clickOn, toggleClick }

@@ -1,3 +1,5 @@
+import { store, stored } from './storage'
+
 const VOLUME_KEY = 'couchmayne-volume'
 
 export interface Volume {
@@ -20,23 +22,14 @@ let latest: Volume | null = null
 
 /** Set the TV to the volume it was left at, and remember changes. Returns the clean-up. */
 export function rememberVolume(video: HTMLVideoElement): () => void {
-  let saved = latest
-  try {
-    saved = parseVolume(localStorage.getItem(VOLUME_KEY)) ?? latest
-  } catch {
-    /* storage blocked */
-  }
+  const saved = parseVolume(stored(VOLUME_KEY)) ?? latest
   if (saved) {
     video.volume = saved.level
     video.muted = saved.muted
   }
   const save = () => {
     latest = { level: video.volume, muted: video.muted }
-    try {
-      localStorage.setItem(VOLUME_KEY, JSON.stringify(latest))
-    } catch {
-      /* storage blocked */
-    }
+    store(VOLUME_KEY, JSON.stringify(latest))
   }
   video.addEventListener('volumechange', save)
   return () => video.removeEventListener('volumechange', save)

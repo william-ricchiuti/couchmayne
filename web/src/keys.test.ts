@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { createDial, createRepeatLimit, isTextField, keyAction, readDial, surf } from './keys'
+import { createDial, createRepeatLimit, isTextField, keyAction, nearest, readDial, surf } from './keys'
 import type { DialFace } from './keys'
 
 const press = (key: string, more: Record<string, unknown> = {}) =>
@@ -197,5 +197,14 @@ describe('createDial', () => {
     dial.clear()
     mock.timers.tick(5000)
     assert.deepEqual([tuned, face], [[], null])
+  })
+})
+
+describe('nearest', () => {
+  const list = [2, 5, 9, 14].map((number) => ({ id: String(number), number }))
+  it('is the closest number, the lower one when it is a tie', () => {
+    const to = (n: number) => nearest(list, n)?.number
+    assert.deepEqual([0, 5, 7, 8, 13, 99].map(to), [2, 5, 5, 9, 14, 14])
+    assert.equal(nearest([], 5), null)
   })
 })
