@@ -24,9 +24,9 @@ export function Guide({ channels, epoch, nowSec, selectedId, favorites, onSelect
         <span>CHANNELS</span>
         <span>↑↓ surf · ★ fav</span>
       </div>
-      {channels.map((channel, index) => {
+      {channels.map((channel) => {
         const np = nowPlaying(channel, epoch, nowSec)
-        const id = channelIdentity(channel, index)
+        const id = channelIdentity(channel)
         const fav = favorites.has(channel.id)
         return (
           <button

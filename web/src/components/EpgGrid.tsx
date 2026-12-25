@@ -33,8 +33,8 @@ export function EpgGrid({ channels, epoch, nowSec, onSelect }: EpgGridProps) {
           <div className="c">NEXT</div>
           <div className="c">LATER</div>
         </div>
-        {channels.map((channel, index) => {
-          const id = channelIdentity(channel, index)
+        {channels.map((channel) => {
+          const id = channelIdentity(channel)
           const airings = airingsBetween(channel, epoch, nowSec, nowSec + 6 * 3600)
           const slots = [airings[0], airings[1], airings[2]]
           return (
