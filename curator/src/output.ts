@@ -29,15 +29,23 @@ export function serializeSchedule(doc: ScheduleDoc): string {
   return `${JSON.stringify(head).slice(0, -1)},"channels":[\n${lines.join(',\n')}\n]}\n`
 }
 
-/** Write beside the target, then swap it in, so a crash can't leave half a file. */
-function writeAtomic(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true })
-  const temp = `${path}.${process.pid}.tmp`
+/** npm runs these from curator/, but a path typed by hand is meant from the folder npm was called in: the top one. */
+export const fromCaller = (path: string) => resolve(process.env.INIT_CWD ?? '.', path)
+
+/**
+ * Write beside every target first, then swap them all in, so neither a crash
+ * nor one bad folder can leave half a file or two copies that differ.
+ */
+function writeAtomic(paths: string[], text: string): void {
+  const temp = (path: string) => `${path}.${process.pid}.tmp`
   try {
-    writeFileSync(temp, text)
-    renameSync(temp, path)
+    for (const path of paths) {
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(temp(path), text)
+    }
+    for (const path of paths) renameSync(temp(path), path)
   } catch (err) {
-    rmSync(temp, { force: true })
+    for (const path of paths) if (existsSync(temp(path))) rmSync(temp(path))
     throw err
   }
 }
@@ -54,7 +62,7 @@ export function writeSchedule(
   if (!isScheduleDoc(doc)) throw new Error('refusing to write an invalid schedule')
   const text = serializeSchedule(doc)
   const targets = resolve(out) === resolve(paths.web) ? [paths.web, paths.roku] : [resolve(out)]
-  for (const path of targets) writeAtomic(path, text)
+  writeAtomic(targets, text)
   return targets
 }
 

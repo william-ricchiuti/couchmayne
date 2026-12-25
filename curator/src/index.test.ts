@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ScheduleDoc } from '@couchmayne/schedule'
 import { main, parseArgs } from './index.js'
@@ -32,7 +33,28 @@ describe('parseArgs', () => {
   })
 })
 
+describe('run as a command', () => {
+  it('works through a symlinked checkout', () => {
+    const link = join(tempDir(), 'src')
+    symlinkSync(import.meta.dirname, link)
+    for (const script of ['index.ts', 'monitor.ts']) {
+      const { status, stderr } = spawnSync(process.execPath, ['--import', 'tsx', join(link, script), '--nope'], { encoding: 'utf8' })
+      assert.match(stderr, /Unknown option: --nope/, script)
+      assert.notEqual(status, 0)
+    }
+  })
+})
+
 describe('curate', () => {
+  it('takes a relative --out from where npm was called', async (t) => {
+    const { dir, run, read } = setup()
+    const before = process.env.INIT_CWD
+    t.after(() => (before === undefined ? delete process.env.INIT_CWD : (process.env.INIT_CWD = before)))
+    process.env.INIT_CWD = dir
+    await run('--out', 'here.json')
+    assert.equal(read(join(dir, 'here.json')).channels.length, 2)
+  })
+
   it('writes the same file for the web and the Roku', async () => {
     const { paths, run } = setup()
     assert.equal(await run(), 0)
@@ -106,6 +128,14 @@ describe('the file format', () => {
     const extra = structuredClone(doc)
     Object.assign(extra.channels[0].items[0], { description: 'long', date: '1950' })
     assert.equal(serializeSchedule(extra), serializeSchedule(doc))
+  })
+
+  it('changes neither copy when one of the two cannot be written', () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'file'), '')
+    const paths = { web: join(dir, 'web.json'), roku: join(dir, 'file/roku.json') }
+    assert.throws(() => writeSchedule(doc, paths.web, paths))
+    assert.deepEqual(readdirSync(dir), ['file'])
   })
 
   it('leaves no temporary file behind and refuses an invalid schedule', () => {

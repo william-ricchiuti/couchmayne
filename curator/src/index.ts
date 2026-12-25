@@ -1,8 +1,8 @@
-import { pathToFileURL } from 'node:url'
 import { isSaneEpoch } from '@couchmayne/schedule'
 import { config, type CuratorConfig } from './config.js'
 import { buildSchedule, type BuildOptions } from './build.js'
-import { CACHE_DIR, ROKU_DATA, WEB_DATA, readSchedule, writeSchedule } from './output.js'
+import { isEntryPoint } from './entry.js'
+import { CACHE_DIR, ROKU_DATA, WEB_DATA, fromCaller, readSchedule, writeSchedule } from './output.js'
 import { programmesOf } from './programme.js'
 
 const HELP = `Usage: npm run curate -- [options]
@@ -68,7 +68,7 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
     log(HELP)
     return 0
   }
-  const out = args.out === WEB_DATA ? paths.web : args.out
+  const out = args.out === WEB_DATA ? paths.web : fromCaller(args.out)
 
   const { doc, kept, refused } = await buildSchedule(cfg, {
     cacheDir: deps.cacheDir ?? CACHE_DIR,
@@ -98,7 +98,7 @@ export async function main(argv: string[], deps: CliDeps = {}): Promise<number> 
   return kept.length > 0 ? 2 : 0
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isEntryPoint(import.meta.url)) {
   main(process.argv.slice(2)).then(
     (code) => {
       process.exitCode = code

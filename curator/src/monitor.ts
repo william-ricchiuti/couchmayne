@@ -1,9 +1,9 @@
-import { pathToFileURL } from 'node:url'
 import { reanchor, type Channel, type ScheduleDoc, type ScheduleItem } from '@couchmayne/schedule'
 import { resolveItem, searchIdentifiers } from './archive.js'
 import { config, type ChannelDef, type CuratorConfig } from './config.js'
+import { isEntryPoint } from './entry.js'
 import { defaultHttp, discard, fetchWithRetry, type Http } from './http.js'
-import { ROKU_DATA, WEB_DATA, readSchedule, writeSchedule } from './output.js'
+import { ROKU_DATA, WEB_DATA, fromCaller, readSchedule, writeSchedule } from './output.js'
 import { bannedFor, judge, programmesOf, withBreaks } from './programme.js'
 
 const HELP = `Usage: npm run monitor -- [options]
@@ -73,7 +73,7 @@ interface FixContext {
   cfg: CuratorConfig
   http: Http
   log: (m: string) => void
-  /** Everything on air anywhere, found dead, or already turned down. */
+  /** Everything on air anywhere, dead or alive, and every replacement already used. */
   spent: Set<string>
 }
 
@@ -180,7 +180,7 @@ export async function main(argv: string[], deps: MonitorDeps = {}): Promise<numb
     log(HELP)
     return 0
   }
-  const input = args.input === WEB_DATA ? paths.web : args.input
+  const input = args.input === WEB_DATA ? paths.web : fromCaller(args.input)
   const doc = readSchedule(input)
   if (!doc) throw new Error(`No schedule at ${input}; run \`npm run curate\` first.`)
 
@@ -188,27 +188,35 @@ export async function main(argv: string[], deps: MonitorDeps = {}): Promise<numb
     programmesOf(channel).filter((item) => item.mp4Url ?? item.hlsUrl).map((item) => ({ channel, item })),
   )
   log(`Probing ${probes.length} programs (concurrency ${args.concurrency})...`)
-  const results = await mapPool(probes, args.concurrency, (p) => probe(p.item, http))
+  const tooManyUnknown = () => unknown > probes.length * UNKNOWN_SHARE
+  let unknown = 0
+  const results = await mapPool(probes, args.concurrency, async (p) => {
+    // Already hopeless: retrying every one of the rest could take hours.
+    if (tooManyUnknown()) return undefined
+    const result = await probe(p.item, http)
+    if (result === 'unknown') unknown++
+    return result
+  })
 
   const dead = new Set<string>()
-  let unknown = 0
   results.forEach((status, i) => {
     const { channel, item } = probes[i]
     if (status === 'dead') {
       dead.add(item.id)
       log(`  x ${channel.name}: ${item.title}`)
     } else if (status === 'unknown') {
-      unknown++
       log(`  ? ${channel.name}: ${item.title}`)
     }
   })
-  log(`\n${probes.length - unknown - dead.size} alive, ${unknown} unknown, ${dead.size} dead`)
+  const skipped = results.filter((r) => r === undefined).length
+  const alive = results.filter((r) => r === 'alive').length
+  log(`\n${alive} alive, ${unknown} unknown, ${dead.size} dead${skipped > 0 ? `, ${skipped} not tried` : ''}`)
 
   if (dead.size >= SUSPICIOUS_MIN && dead.size > probes.length * SUSPICIOUS_SHARE) {
     log('That many at once points to archive.org, not to the programs. Nothing changed; try again later.')
     return 2
   }
-  if (unknown > probes.length * UNKNOWN_SHARE) {
+  if (tooManyUnknown()) {
     log('Too many went unanswered to tell. Nothing changed; try again later.')
     return 2
   }
@@ -241,7 +249,7 @@ export async function main(argv: string[], deps: MonitorDeps = {}): Promise<numb
   return left > 0 ? 1 : 0
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isEntryPoint(import.meta.url)) {
   main(process.argv.slice(2)).then(
     (code) => {
       process.exitCode = code

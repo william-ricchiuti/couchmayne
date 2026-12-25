@@ -108,6 +108,14 @@ describe('monitor', () => {
     assert.equal(read().generatedAt, 'before')
   })
 
+  it('stops asking once too much has gone unanswered', async () => {
+    const { fake, run } = setup([channelDef('a')], { a: ids('a', 200) })
+    for (const id of ids('a', 200)) fake.files[id] = 503
+    assert.equal(await run(), 2)
+    // 51 of 200 unanswered settles it; a few more were already under way.
+    assert.ok(fake.calls.length <= 58 * 3, String(fake.calls.length))
+  })
+
   it('fails on a missing file or a bad option', async () => {
     const { run } = setup([channelDef('a')], { a: ['a1'] })
     await assert.rejects(run('--in', '/nowhere/channels.json'), /No schedule/)

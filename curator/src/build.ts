@@ -83,6 +83,10 @@ async function lookUp(ctx: ResolveContext, identifier: string): Promise<Resolved
   }
 }
 
+// With this many lookups failed, and at least half of all, archive.org is down:
+// asking about the rest would only take hours to reach the same answer.
+const GIVE_UP_AFTER = 12
+
 interface Attempt {
   items: ScheduleItem[]
   lookups: number
@@ -104,6 +108,7 @@ async function gather(
   for (let at = 0; at < plan.length; at += step) {
     const batch = plan.slice(at, at + step)
     if (result.items.length >= maxItems && !included.has(batch[0])) break
+    if (result.failures >= GIVE_UP_AFTER && result.failures * 2 >= result.lookups) break
     const resolved = await Promise.all(batch.map((id) => lookUp(ctx, id)))
 
     batch.forEach((id, i) => {
@@ -151,17 +156,19 @@ export async function buildSchedule(cfg: CuratorConfig, opts: BuildOptions): Pro
 
   const built: Array<{ channel: Channel; previous?: Channel }> = []
   const kept: BuildResult['kept'] = []
-  let rebuilt = 0
   let outages = 0
 
+  const total = cfg.channels.filter((c) => wanted(c.id)).length
+  const isDown = () => outages * 3 > total
+
   for (const def of cfg.channels) {
+    if (isDown()) break
     const previous = previousById.get(def.id)
     if (!wanted(def.id)) {
       if (previous) built.push({ channel: previous, previous })
       continue
     }
     log(`\n[${def.name}]`)
-    rebuilt++
     const maxItems = def.maxItems ?? cfg.defaultMaxItems
     const banned = bannedFor(cfg, def)
     // What could stay on air under today's rules if the rebuild doesn't work out.
@@ -229,8 +236,8 @@ export async function buildSchedule(cfg: CuratorConfig, opts: BuildOptions): Pro
     doc: { schema: 1, generatedAt: new Date(now()).toISOString(), epoch, channels },
     kept,
     refused:
-      outages * 3 > rebuilt || channels.length === 0
-        ? `archive.org failed for ${outages} of ${rebuilt} channels`
+      isDown() || channels.length === 0
+        ? `archive.org failed for ${outages} of ${total} channels${isDown() && outages < total ? ', so the rest were not tried' : ''}`
         : undefined,
   }
 }

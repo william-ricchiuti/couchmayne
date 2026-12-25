@@ -173,10 +173,22 @@ describe('buildSchedule', () => {
   it('refuses when archive.org is down', async () => {
     const { fake, cfg, build } = setup(channelDef('a'), channelDef('b'))
     fake.search = { a: 503, b: new TypeError('fetch failed') }
-    assert.match((await build(cfg, { previous: docOf(['a', ['x']], ['b', ['y']]) })).refused ?? '', /2 of 2/)
+    assert.match((await build(cfg, { previous: docOf(['a', ['x']], ['b', ['y']]) })).refused ?? '', /1 of 2/)
     fake.search = { a: ids('a', 4), b: ids('b', 4) }
     for (const id of [...ids('a', 4), ...ids('b', 4)]) fake.metadata[id] = 500
-    assert.match((await build(cfg)).refused ?? '', /2 of 2/)
+    assert.match((await build(cfg)).refused ?? '', /1 of 2/)
+  })
+
+  it('stops asking once it is clear archive.org is down', async () => {
+    const names = ids('c', 9)
+    const { fake, cfg, build } = setup(...names.map((id) => channelDef(id)))
+    for (const c of names) {
+      fake.search[c] = ids(`${c}-`, 60)
+      for (const id of fake.search[c]) fake.metadata[id] = 500
+    }
+    assert.match((await build(cfg)).refused ?? '', /4 of 9 channels, so the rest were not tried/)
+    // Four channels, twelve lookups each, three tries a lookup, and four searches.
+    assert.equal(fake.calls.length, 4 * 12 * 3 + 4)
   })
 
   it('does not put newly excluded items back when it keeps a channel', async () => {
