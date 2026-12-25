@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isTextField } from '../keys'
 
 const SHOW_MS = 4000
 
@@ -26,7 +27,7 @@ export function useInfoBar(channelId: string | null) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (e.repeat || isTextField(e.target)) return
       if (e.ctrlKey || e.metaKey || e.altKey || e.key.toLowerCase() !== 'i') return
       if (visibleRef.current) set(false)
       else show()
