@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import type { Channel, ScheduleItem } from '@couchmayne/schedule'
 import { airingAt } from './playback'
 import { createPlayerControl, type PlayerControl, type PlayerStatus } from './player-control'
-import { parseVolume } from './player-volume'
+import { parseVolume, rememberVolume } from './player-volume'
 
 const EPOCH = 1_700_000_000
 
@@ -390,5 +390,28 @@ describe('parseVolume', () => {
   it('reads what was saved and ignores junk', () => {
     assert.deepEqual(parseVolume('{"level":0.4,"muted":true}'), { level: 0.4, muted: true })
     for (const bad of [null, '', 'x', '{}', '{"level":4}', '{"level":"1"}']) assert.equal(parseVolume(bad), null)
+  })
+})
+
+describe('rememberVolume', () => {
+  it('keeps the volume from one player to the next when storage is blocked', () => {
+    const blocked = () => {
+      throw new Error('blocked')
+    }
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: blocked })
+    try {
+      const tv = () => Object.assign(new EventTarget(), { volume: 1, muted: false }) as unknown as HTMLVideoElement
+      const first = tv()
+      const forget = rememberVolume(first)
+      Object.assign(first, { volume: 0.3, muted: true }).dispatchEvent(new Event('volumechange'))
+      forget()
+      const second = tv()
+      rememberVolume(second)()
+      assert.deepEqual([second.volume, second.muted], [0.3, true])
+    } finally {
+      if (before) Object.defineProperty(globalThis, 'localStorage', before)
+      else delete (globalThis as { localStorage?: unknown }).localStorage
+    }
   })
 })

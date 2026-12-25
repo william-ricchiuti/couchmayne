@@ -15,20 +15,25 @@ export function parseVolume(raw: string | null): Volume | null {
   }
 }
 
+/** The last volume on this page, for when storage is blocked: the guide view takes the TV away. */
+let latest: Volume | null = null
+
 /** Set the TV to the volume it was left at, and remember changes. Returns the clean-up. */
 export function rememberVolume(video: HTMLVideoElement): () => void {
+  let saved = latest
   try {
-    const saved = parseVolume(localStorage.getItem(VOLUME_KEY))
-    if (saved) {
-      video.volume = saved.level
-      video.muted = saved.muted
-    }
+    saved = parseVolume(localStorage.getItem(VOLUME_KEY)) ?? latest
   } catch {
     /* storage blocked */
   }
+  if (saved) {
+    video.volume = saved.level
+    video.muted = saved.muted
+  }
   const save = () => {
+    latest = { level: video.volume, muted: video.muted }
     try {
-      localStorage.setItem(VOLUME_KEY, JSON.stringify({ level: video.volume, muted: video.muted }))
+      localStorage.setItem(VOLUME_KEY, JSON.stringify(latest))
     } catch {
       /* storage blocked */
     }
