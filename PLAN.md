@@ -1,11 +1,12 @@
 # PLAN
 
-Status: Phase 1–3 scaffolded (MVP). Roku + dead-link monitor are Phase 4–5.
+Status: phases 1–5 are written. The Roku app has not been run on a real Roku yet.
 
 ## Decisions (locked)
 
-- **Content:** tiered — `clean` (public domain / CC) vs `grey` (VHS rips).
-  Default clean-only, toggle to opt in.
+- **Content:** tiered — `clean` (public domain / CC) vs `grey` (off-air tapes).
+  The web app shows both, with a box to hide the grey channels. The Roku app
+  shows only clean channels by default.
 - **Architecture:** client-side schedule (hotlink archive.org; sync via shared
   epoch). No transcoding. This is how spelunkr stays "one person's work and a
   server bill."
@@ -26,6 +27,7 @@ Status: Phase 1–3 scaffolded (MVP). Roku + dead-link monitor are Phase 4–5.
       "name": "Prelinger Archives",
       "number": 2,
       "tier": "clean",
+      "epoch": 1730000123, // optional; only once its items have changed
       "items": [
         {
           "kind": "video",
@@ -69,4 +71,5 @@ Ports needed for Roku (BrightScript), iOS/tvOS (Swift), Android (Kotlin).
 - Seek accuracy: MP4 progressive seeks work cross-device; HLS (hls.js) is the
   fallback if seeking long files gets slow. The Roku app uses `Video.seek`
   with the same offset.
-- Legal: keep grey content non-default and respond to takedowns.
+- Legal: respond to takedowns. Grey channels are hidden by default on Roku and
+  shown by default on the web; hiding them there too would be safer.
