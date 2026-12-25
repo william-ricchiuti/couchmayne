@@ -168,10 +168,15 @@ sub onVideoState()
         print "CouchMayne: video error "; m.video.errorCode; " "; m.video.errorMsg
         trouble()
     else if state = "finished" then
-        ' The file is a little shorter than its listing says.
-        stopVideo()
-        m.mode = "card"
-        showCard("PLEASE STAND BY", upNextText())
+        if m.programEnds - nowSeconds() > 120 then
+            ' Far too early to be the end: the stream was cut off.
+            trouble()
+        else
+            ' The file is a little shorter than its listing says.
+            stopVideo()
+            m.mode = "card"
+            showCard("PLEASE STAND BY", upNextText())
+        end if
     end if
 end sub
 
