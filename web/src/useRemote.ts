@@ -38,10 +38,11 @@ export function useRemote(remote: Remote): DialFace | null {
       if (!action || latest.current.numbers.length === 0) return
       if (action.type === 'surf') {
         e.preventDefault()
+        dial.clear()
         if (allowSurf(e.repeat, performance.now())) latest.current.onSurf(action.step)
         return
       }
-      if (e.repeat) return
+      if (e.repeat && action.type !== 'enter') return
       switch (action.type) {
         case 'digit':
           dial.digit(action.digit)
@@ -49,13 +50,14 @@ export function useRemote(remote: Remote): DialFace | null {
         case 'enter':
           // Otherwise Enter would also press whatever button has focus.
           if (dial.enter()) e.preventDefault()
-          else if (!(e.target instanceof Element && e.target.closest('button, a, input, video'))) latest.current.onEnter()
+          else if (!e.repeat && !(e.target instanceof Element && e.target.closest('button, a, input, video'))) latest.current.onEnter()
           break
         case 'favorite':
           latest.current.onFavorite()
           break
         case 'search':
           e.preventDefault()
+          dial.clear()
           latest.current.onSearch()
           break
         case 'escape':
@@ -64,7 +66,10 @@ export function useRemote(remote: Remote): DialFace | null {
       }
     }
     window.addEventListener('keydown', onKey)
+    // A half-typed number must not take over from a channel picked by mouse.
+    window.addEventListener('click', dial.clear)
     return () => {
+      window.removeEventListener('click', dial.clear)
       window.removeEventListener('keydown', onKey)
       dial.clear()
     }

@@ -2,6 +2,7 @@ import type { KeyboardEvent, ReactNode } from 'react'
 import type { Channel } from '@couchmayne/schedule'
 import { channelIdentity } from '../channels'
 import { airsAt } from '../clock'
+import { isComposing } from '../keys'
 import type { ProgramMatch } from '../lineup'
 
 interface SearchResultsProps {
@@ -15,6 +16,7 @@ interface SearchResultsProps {
 /** Up and down move between the search box and its results. */
 export function moveInSearch(e: KeyboardEvent, input: HTMLElement | null): void {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || isComposing(e.nativeEvent)) return
   const stops = [input, ...document.querySelectorAll<HTMLElement>('.sr-item')]
   const to = stops[stops.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1)]
   e.preventDefault()

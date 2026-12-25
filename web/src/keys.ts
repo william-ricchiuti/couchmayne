@@ -14,7 +14,17 @@ interface KeyPress {
   metaKey: boolean
   altKey: boolean
   shiftKey: boolean
+  isComposing?: boolean
+  keyCode?: number
   target: unknown
+}
+
+/**
+ * The key belongs to an input method, which uses the arrows, Enter and Escape
+ * to pick Japanese or Chinese words. Safari only says so with the old keyCode.
+ */
+export function isComposing(e: { isComposing?: boolean; keyCode?: number }): boolean {
+  return e.isComposing === true || e.keyCode === 229
 }
 
 const NOT_TYPED_INTO = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'])
@@ -36,7 +46,7 @@ const SURF: Record<string, -1 | 1> = {
 }
 
 export function keyAction(e: KeyPress): KeyAction | null {
-  if (e.ctrlKey || e.metaKey || e.altKey) return null
+  if (e.ctrlKey || e.metaKey || e.altKey || isComposing(e)) return null
   if (e.key === 'Escape') return { type: 'escape' }
   if (isTextField(e.target)) return null
   // Shift stays allowed here: some keyboards need it to type digits and slashes.
@@ -91,9 +101,10 @@ export function readDial(typed: string, numbers: number[], done = false): DialRe
   const digits = typed.replace(/^0+/, '')
   const width = Math.max(0, ...numbers.map((n) => String(n).length))
   const known = digits !== '' && numbers.includes(Number(digits))
-  // 2 may be the start of 20 to 29, but 02 can only be 2.
+  // 2 may be the start of 20 to 29, but 02 can only be 2. Wait for the rest of
+  // a wrong number too, or 43 would be "no channel 4" and then channel 3.
   const couldGrow =
-    typed.length < width && (digits === '' || numbers.some((n) => String(n) !== digits && String(n).startsWith(digits)))
+    typed.length < width && (!known || numbers.some((n) => String(n) !== digits && String(n).startsWith(digits)))
   if (couldGrow && !done) return { type: 'wait' }
   return known ? { type: 'tune', number: Number(digits) } : { type: 'unknown' }
 }
@@ -118,6 +129,7 @@ export function createDial({
   onFace: (face: DialFace | null) => void
 }) {
   let typed = ''
+  let settled = false
   let timer: ReturnType<typeof setTimeout> | undefined
 
   function after(ms: number, then: () => void) {
@@ -136,7 +148,11 @@ export function createDial({
     }
     onFace({ text: typed, unknown: result.type === 'unknown' })
     typed = ''
-    after(LINGER_MS, () => onFace(null))
+    settled = true
+    after(LINGER_MS, () => {
+      settled = false
+      onFace(null)
+    })
     if (result.type === 'tune') onTune(result.number)
   }
 
@@ -145,15 +161,19 @@ export function createDial({
       typed += d
       read(false)
     },
-    /** Tune to what's typed now. False when nothing was. */
+    /**
+     * Tune to what's typed now. False when there is no number on screen. Enter
+     * right after a number that has already tuned itself does nothing more.
+     */
     enter(): boolean {
-      if (typed === '') return false
+      if (typed === '') return settled
       read(true)
       return true
     },
     clear() {
       clearTimeout(timer)
       typed = ''
+      settled = false
       onFace(null)
     },
   }

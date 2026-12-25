@@ -36,6 +36,14 @@ describe('keyAction', () => {
     assert.deepEqual(press('Escape', { target }), { type: 'escape' })
   })
 
+  it('leaves keys to an input method that is picking words', () => {
+    for (const target of [{ tagName: 'INPUT', type: 'text' }, { tagName: 'BODY' }]) {
+      assert.equal(press('Escape', { target, isComposing: true }), null)
+      assert.equal(press('Escape', { target, keyCode: 229 }), null)
+    }
+    assert.deepEqual(press('Escape', { isComposing: false, keyCode: 27 }), { type: 'escape' })
+  })
+
   it('works with a checkbox or button focused', () => {
     assert.deepEqual(press('7', { target: { tagName: 'INPUT', type: 'checkbox' } }), { type: 'digit', digit: '7' })
     assert.deepEqual(press('f', { target: { tagName: 'BUTTON', type: 'submit' } }), { type: 'favorite' })
@@ -116,6 +124,13 @@ describe('readDial', () => {
     assert.deepEqual(readDial('0', NUMBERS), { type: 'wait' })
     assert.deepEqual(readDial('00', NUMBERS), { type: 'unknown' })
   })
+  it('waits for the second digit of a wrong number', () => {
+    const few = [2, 3, 5, 12]
+    assert.deepEqual(readDial('4', few), { type: 'wait' })
+    assert.deepEqual(readDial('43', few), { type: 'unknown' })
+    assert.deepEqual(readDial('4', few, true), { type: 'unknown' })
+    assert.deepEqual(readDial('5', few), { type: 'tune', number: 5 })
+  })
 })
 
 describe('createDial', () => {
@@ -151,6 +166,19 @@ describe('createDial', () => {
     dial.digit('4')
     assert.equal(dial.enter(), true)
     assert.deepEqual(tuned, [3, 4])
+  })
+
+  it('takes an Enter pressed out of habit after a number that tuned itself', () => {
+    const dial = make()
+    assert.equal(dial.enter(), false)
+    dial.digit('1')
+    dial.digit('4')
+    assert.equal(dial.enter(), true)
+    assert.deepEqual(tuned, [14])
+    mock.timers.tick(2000)
+    assert.equal(dial.enter(), false)
+    dial.digit('9')
+    dial.clear()
     assert.equal(dial.enter(), false)
   })
 
