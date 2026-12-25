@@ -90,7 +90,9 @@ button { touch-action: manipulation; }
 .epg:focus-visible,
 .view-toggle .vt:focus-visible,
 .video:focus-visible,
-.power:focus-visible { outline-offset: -3px; }
+.power:focus-visible,
+.ctrl > :focus-visible,
+.foot a:focus-visible { outline-offset: -3px; }
 
 .sr-only {
   position: absolute;
@@ -416,12 +418,13 @@ button { touch-action: manipulation; }
 .tier { display: inline-block; margin-left: 0.375rem; font-size: 0.6875rem; line-height: 1; padding: 0 0.25rem; border: 1px solid currentColor; letter-spacing: 0.5px; white-space: nowrap; color: var(--purple); }
 
 /* ---- player ---- */
-.player { display: flex; flex-direction: column; gap: 0.625rem; min-width: 0; min-height: 0; padding: 1.125rem 1.25rem; }
+.player { display: flex; flex-direction: column; gap: 0.625rem; min-width: 0; min-height: 0; padding: 1.125rem 1.25rem; overflow-y: auto; }
 
 .screen {
   position: relative;
   flex: 1 1 auto;
-  min-height: 0;
+  /* with very large text the buttons scroll before the picture vanishes */
+  min-height: 9rem;
   background: #05030c;
   border: 1px solid #4a3a8a;
   box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.7);
@@ -729,6 +732,11 @@ button { touch-action: manipulation; }
 .boot p { margin: 0; max-width: 40rem; overflow-wrap: anywhere; }
 .boot code { background: var(--plate); border: 1px solid var(--line); padding: 2px 6px; }
 
+/* the search box gives way before the clock drops to a second row */
+@media (max-width: 1120px) {
+  .search, .search-row { flex: 1 1 8rem; min-width: 8rem; max-width: 19rem; }
+}
+
 /* ---- smaller windows, tablets and zoomed-in pages: the header takes two rows ---- */
 @media (max-width: 900px) {
   .topbar { padding: 0.5rem 0.75rem; }
@@ -736,7 +744,7 @@ button { touch-action: manipulation; }
   .brand { order: 1; margin-right: auto; }
   .clock { order: 2; }
   .view-toggle { order: 3; }
-  .search, .search-row { order: 4; flex: 1 1 50%; }
+  .search, .search-row { order: 4; flex: 1 1 50%; max-width: none; }
   .fav-btn { order: 5; }
   .tier-toggle { order: 6; }
   .search-results { width: calc(100% - 1rem); margin: 0.25rem 0.5rem; }
@@ -848,4 +856,13 @@ button { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .flicker, .noise, .static { display: none !important; }
+}
+
+/* ---- high-contrast modes drop backgrounds and shadows: say it with borders ---- */
+@media (forced-colors: active) {
+  .channel.selected { border-left: 6px solid Highlight; }
+  .erow.cur { border: 3px solid Highlight; }
+  .view-toggle .vt.active, .fav-btn.on { border: 3px solid Highlight; }
+  .ib-prog i { background: Highlight; }
+  .power::before { forced-color-adjust: none; }
 }
