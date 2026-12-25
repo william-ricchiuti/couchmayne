@@ -7,8 +7,10 @@ import { Standby } from './components/Standby'
 import { useOsd, usePictureMode } from './hooks/usePictureMode'
 import { channelIdentity } from './channels'
 import { headerClock } from './clock'
+import { surf } from './keys'
 import { watchSchedule } from './schedule-doc'
 import type { ScheduleWatcher } from './schedule-doc'
+import { useRemote } from './useRemote'
 
 const SHOW_GREY_KEY = 'couchmayne-show-grey'
 const FAVORITES_KEY = 'couchmayne-favorites'
@@ -138,22 +140,25 @@ export default function App() {
     [doc, showGrey],
   )
 
-  const baseChannels = useMemo(
-    () => (favOnly ? channels.filter((c) => favorites.has(c.id)) : channels),
-    [channels, favOnly, favorites],
-  )
+  // Filters decide which rows are listed, never which channel is on.
+  const selected = channels.find((c) => c.id === selectedId) ?? channels[0] ?? null
 
   const q = query.trim().toLowerCase()
 
   const channelMatches = useMemo(
-    () => (q ? baseChannels.filter((c) => c.name.toLowerCase().includes(q)) : []),
-    [baseChannels, q],
+    () => (q ? channels.filter((c) => c.name.toLowerCase().includes(q)) : []),
+    [channels, q],
   )
+
+  const listed = useMemo(() => {
+    if (!q && !favOnly) return channels
+    return (q ? channelMatches : channels).filter((c) => !favOnly || favorites.has(c.id))
+  }, [channels, channelMatches, q, favOnly, favorites])
 
   const programMatches = useMemo(() => {
     if (!q) return []
     const out: { channel: Channel; title: string }[] = []
-    for (const c of baseChannels) {
+    for (const c of channels) {
       for (const item of c.items) {
         if (item.title.toLowerCase().includes(q)) {
           out.push({ channel: c, title: item.title })
@@ -162,53 +167,28 @@ export default function App() {
       }
     }
     return out
-  }, [baseChannels, q])
+  }, [channels, q])
 
-  const visible = q ? channelMatches : baseChannels
-  const selected = visible.find((c) => c.id === selectedId) ?? visible[0] ?? null
-
-  useEffect(() => {
-    let buf = ''
-    let timer: number | undefined
-    const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-      if (e.key === '/') {
-        e.preventDefault()
-        searchRef.current?.focus()
-        return
-      }
-      if (!/^\d$/.test(e.key)) return
-      buf += e.key
-      if (buf.length > 3) buf = buf.slice(1)
-      const n = Number.parseInt(buf, 10)
-      const ch = channels.find((c) => c.number === n)
-      if (ch) {
-        tuneTo(ch.id)
-        buf = ''
-        return
-      }
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        buf = ''
-      }, 1200)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      window.clearTimeout(timer)
-    }
-  }, [channels, tuneTo])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setQuery('')
-        searchRef.current?.blur()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  const dial = useRemote({
+    numbers: channels.map((c) => c.number),
+    onTune: (n) => {
+      const channel = channels.find((c) => c.number === n)
+      if (channel) tuneTo(channel.id)
+    },
+    onSurf: (step) => {
+      const next = surf(listed, selected, step)
+      if (next) selectChannel(next.id)
+    },
+    onFavorite: () => {
+      if (selected) toggleFavorite(selected.id)
+    },
+    onSearch: () => searchRef.current?.focus(),
+    onEscape: () => {
+      setQuery('')
+      searchRef.current?.blur()
+    },
+    onEnter: () => setView('now'),
+  })
 
   if (error !== null) {
     return (
@@ -231,6 +211,25 @@ export default function App() {
       </div>
     )
   }
+
+  const empty = (
+    <div className="guide-empty">
+      {q !== '' ? (
+        <p>No channels match “{query.trim()}”.</p>
+      ) : (
+        <>
+          <p>
+            {favorites.size === 0
+              ? 'No favorites yet. Press ☆ on a channel.'
+              : 'None of your favorites are among the channels shown right now.'}
+          </p>
+          <button type="button" className="fx-btn" onClick={() => setFavOnly(false)}>
+            show all channels
+          </button>
+        </>
+      )}
+    </div>
+  )
 
   return (
     <div className="app">
@@ -305,16 +304,17 @@ export default function App() {
 
       {view === 'guide' ? (
         <div className="layout-wide">
-          <EpgGrid channels={visible} epoch={doc.epoch} nowSec={nowSec} selectedId={selected?.id ?? null} onSelect={tuneTo} />
+          <EpgGrid channels={listed} epoch={doc.epoch} nowSec={nowSec} selectedId={selected?.id ?? null} empty={empty} onSelect={tuneTo} />
         </div>
       ) : (
         <div className="layout">
           <Guide
-            channels={visible}
+            channels={listed}
             epoch={doc.epoch}
             nowSec={nowSec}
             selectedId={selected?.id ?? null}
             favorites={favorites}
+            empty={empty}
             onSelect={selectChannel}
             onToggleFavorite={toggleFavorite}
           />
@@ -329,6 +329,13 @@ export default function App() {
             onCycleMode={cycle}
             onToggleOsd={toggleOsd}
           />
+        </div>
+      )}
+
+      {dial && (
+        <div className="dial" role="status">
+          {dial.text}
+          {dial.unknown && <small> no such channel</small>}
         </div>
       )}
 
