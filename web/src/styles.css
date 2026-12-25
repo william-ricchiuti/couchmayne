@@ -819,9 +819,13 @@ button { touch-action: manipulation; }
   .guide { scroll-padding-top: 2.125rem; }
 }
 
-/* a phone on its side has no row to spare; upright, the footer is there */
+/* a phone on its side has no row to spare: only the link stays, over the foot
+   of the channel list, which scrolls clear of it */
 @media (max-height: 500px) and (min-width: 560px) and (pointer: coarse) {
-  .foot { display: none; }
+  .foot { grid-area: 3 / 1; align-self: end; justify-self: start; z-index: 3; position: relative; width: clamp(15rem, 36vw, 23.25rem); padding: 0; background: var(--ink); }
+  .foot > :not(a) { display: none; }
+  .foot a { flex: 1; min-width: 0; padding: 0 0.5rem; line-height: 1.5rem; overflow: hidden; text-overflow: ellipsis; }
+  .guide, .epg { padding-bottom: 1.625rem; scroll-padding-bottom: 1.625rem; }
 }
 
 /* iPhones zoom the whole page when a smaller field gets the cursor */
