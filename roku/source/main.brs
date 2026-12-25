@@ -7,7 +7,7 @@ sub Main()
 
     while true
         msg = wait(0, port)
-        if type(msg) = "roSGScreenEvent"
+        if type(msg) = "roSGScreenEvent" then
             if msg.IsScreenClosed() then exit while
         end if
     end while
