@@ -12,8 +12,9 @@ import type { Tier } from '@couchmayne/schedule'
 // collection marked `trustSource`.
 //
 // Loop depth = number of items × their durations. Block channels repeat
-// quickly on purpose; network channels have a high `maxItems` so they take
-// days to cycle. Raise `maxItems` to deepen a channel.
+// quickly on purpose; most others take between 6 and 24 hours to cycle.
+// To deepen a channel, raise `maxItems`, and `searchRows` with it: a search
+// can't fill more places than it returns.
 
 export interface ChannelDef {
   id: string
