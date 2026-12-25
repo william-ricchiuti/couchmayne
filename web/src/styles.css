@@ -648,11 +648,12 @@ button { touch-action: manipulation; }
 /* VCR OSD: PLAY goes top left, clear of the browser's play/seek strip */
 .osd { position: absolute; inset: 0; pointer-events: none; color: #e8e8e8; font-size: 0.8125rem; text-shadow: 1px 1px 0 #000, 0 0 3px #000; z-index: 5; }
 .osd-rec { position: absolute; top: 0.75rem; right: 0.75rem; }
-.rec-dot { color: var(--red); animation: blink 1.4s steps(2, start) infinite; }
 .osd-play { position: absolute; top: 2.75rem; left: 0.75rem; letter-spacing: 1px; }
 .screen:has(.live.behind) .osd-play { top: 4rem; }
 .osd-sp { opacity: 0.8; }
-@keyframes blink { to { visibility: hidden; } }
+/* nothing is playing behind the test card */
+.standby ~ .osd .osd-play { display: none; }
+.standby ~ .osd .osd-rec { padding: 0 0.375rem; background: var(--ink); }
 
 /* ---- EPG ---- */
 .epg {
@@ -793,7 +794,6 @@ button { touch-action: manipulation; }
 @media (max-width: 900px) {
   .infobar { left: 0.5rem; right: 0.5rem; padding: 0.375rem 0.5rem; }
   .infobar .badge, .ib-meta { display: none; }
-  .standby ~ .infobar, .break-card ~ .infobar { display: none; }
   .ib-top { font-size: 0.75rem; margin-bottom: 0.125rem; }
   .ib-title { font-size: 0.875rem; }
   .ib-prog { height: 6px; margin-top: 0.3125rem; }
@@ -803,6 +803,10 @@ button { touch-action: manipulation; }
 }
 @media (max-width: 559px) {
   .ib-side { display: none; }
+}
+/* a small picture has no room for a card and the info bar, which say the same */
+@media (max-width: 900px), (max-height: 640px) {
+  .standby ~ .infobar, .break-card ~ .infobar { display: none; }
 }
 
 /* ---- phones on their side, and pages zoomed in a lot: everything stays beside the picture ---- */
