@@ -1,4 +1,5 @@
 import { config } from './config.js'
+import { fetchJson } from './http.js'
 
 const ADVANCED_SEARCH = 'https://archive.org/advancedsearch.php'
 
@@ -33,10 +34,7 @@ async function listCandidates(channelId: string, limit: number, sort: string): P
     params.append('fl[]', f)
   }
 
-  const url = `${ADVANCED_SEARCH}?${params.toString()}`
-  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) })
-  if (!res.ok) throw new Error(`search failed: ${res.status}`)
-  const data = (await res.json()) as { response?: { numFound?: number; docs?: CandidateDoc[] } }
+  const data = (await fetchJson(`${ADVANCED_SEARCH}?${params.toString()}`, 'search')) as { response?: { numFound?: number; docs?: CandidateDoc[] } }
   const docs = data.response?.docs ?? []
 
   console.log(`\n${def.name}  (${def.id})  ·  channel ${def.number}  ·  tier ${def.tier}`)

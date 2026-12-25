@@ -1,49 +1,9 @@
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import type { Channel, ScheduleDoc, ScheduleItem, Tier } from '@couchmayne/schedule'
+import { reanchor, type Channel, type ScheduleDoc, type ScheduleItem } from '@couchmayne/schedule'
 import type { ChannelDef, CuratorConfig } from './config.js'
 import { resolveItem, searchIdentifiers, type ResolvedItem } from './archive.js'
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-/** Minimal JSON file cache so repeated runs don't hammer archive.org. */
-class Cache {
-  constructor(private dir: string) {}
-
-  get<T>(key: string): T | undefined {
-    const p = join(this.dir, `${key}.json`)
-    if (!existsSync(p)) return undefined
-    try {
-      return JSON.parse(readFileSync(p, 'utf8')) as T
-    } catch {
-      return undefined
-    }
-  }
-
-  set(key: string, value: unknown): void {
-    const p = join(this.dir, `${key}.json`)
-    mkdirSync(dirname(p), { recursive: true })
-    writeFileSync(p, JSON.stringify(value))
-  }
-}
-
-function toScheduleItem(r: ResolvedItem): ScheduleItem {
-  return {
-    kind: 'video',
-    id: r.identifier,
-    title: r.title,
-    durationSec: r.durationSec,
-    mp4Url: r.mp4Url,
-    hlsUrl: r.hlsUrl,
-    posterUrl: r.posterUrl,
-    description: r.description,
-    tier: r.tier,
-    year: r.year,
-    decade: r.decade,
-    tags: r.tags,
-    date: r.date,
-  }
-}
+import { ItemCache } from './cache.js'
+import { defaultHttp, type Http } from './http.js'
+import { bannedFor, judge, programmesOf, withBreaks } from './programme.js'
 
 /**
  * Decide, purely, which identifiers a channel should try to resolve and in
@@ -77,156 +37,200 @@ export function planChannelIdentifiers(
   return out
 }
 
-/** Insert interstitial break items after every N programs (not after the last). */
-export function withBreaks(
-  items: ScheduleItem[],
-  breaks: ChannelDef['breaks'],
-  tier: Tier,
-  channelId: string,
-): ScheduleItem[] {
-  if (!breaks) return items
-  const every = breaks.every ?? 5
-  const label = breaks.label ?? 'SHORT BREAK'
-  const durationSec = breaks.durationSec ?? 20
-  if (every <= 0) return items
-
-  const out: ScheduleItem[] = []
-  for (let i = 0; i < items.length; i++) {
-    out.push(items[i])
-    if ((i + 1) % every === 0 && i + 1 < items.length) {
-      out.push({
-        kind: 'break',
-        id: `${channelId}-break-${i + 1}`,
-        title: label,
-        durationSec,
-        tier,
-      })
-    }
-  }
-  return out
-}
-
 export interface BuildOptions {
   cacheDir: string
   useCache: boolean
-  /** Restrict to these channel ids (empty = all). */
+  /** Rebuild only these channel ids and leave the rest alone (empty = all). */
   onlyChannels: string[]
-  /** Optional fixed epoch; if omitted, reuse previous doc's epoch or now. */
+  /** Start every channel afresh from this epoch; otherwise nobody's programme moves. */
   epoch?: number
+  /** The schedule being replaced. */
+  previous?: ScheduleDoc
   onProgress?: (message: string) => void
+  http?: Http
+  now?: () => number
+}
+
+export interface BuildResult {
+  doc: ScheduleDoc
+  /** Channels that kept their previous line-up (or got none), and why. */
+  kept: Array<{ id: string; reason: string }>
+  /** Set when archive.org was failing too often for the result to be worth saving. */
+  refused?: string
 }
 
 interface ResolveContext {
-  cache: Cache
+  cache: ItemCache
   useCache: boolean
   cfg: CuratorConfig
   log: (m: string) => void
+  http: Http
 }
 
-async function resolveValid(
-  ctx: ResolveContext,
-  identifier: string,
-  fallbackTier: Tier,
-): Promise<ResolvedItem | undefined> {
-  const cacheKey = `item-${identifier}`
-  let resolved: ResolvedItem | undefined = ctx.useCache
-    ? ctx.cache.get<ResolvedItem>(cacheKey)
-    : undefined
-
-  if (!resolved) {
-    try {
-      resolved = await resolveItem(identifier, fallbackTier)
-      ctx.cache.set(cacheKey, resolved)
-    } catch (err) {
-      ctx.log(`  ! ${identifier}: ${(err as Error).message}`)
-      await sleep(ctx.cfg.requestDelayMs)
-      return undefined
-    }
-    await sleep(ctx.cfg.requestDelayMs)
-  }
-
-  if (!resolved.mp4Url) return undefined
-  if (resolved.durationSec < ctx.cfg.minDurationSec || resolved.durationSec > ctx.cfg.maxDurationSec) {
+/** The item from cache or archive.org; undefined when it couldn't be fetched. */
+async function lookUp(ctx: ResolveContext, identifier: string): Promise<ResolvedItem | undefined> {
+  const cached = ctx.useCache ? ctx.cache.get(identifier) : undefined
+  if (cached) return cached
+  try {
+    const resolved = await resolveItem(identifier, ctx.http)
+    ctx.cache.set(resolved)
+    return resolved
+  } catch (err) {
+    ctx.log(`  ! ${identifier}: ${(err as Error).message}`)
     return undefined
+  } finally {
+    await ctx.http.sleep(ctx.cfg.requestDelayMs)
   }
-  return resolved
 }
 
-/** Resolve identifiers concurrently, preserving order, with a small pool. */
-async function resolveMany(
+interface Attempt {
+  items: ScheduleItem[]
+  lookups: number
+  failures: number
+}
+
+/** Resolve a channel's plan in order, a few at a time, until it is full. */
+async function gather(
   ctx: ResolveContext,
-  identifiers: string[],
-  fallbackTier: Tier,
-): Promise<(ResolvedItem | undefined)[]> {
-  const results: (ResolvedItem | undefined)[] = new Array(identifiers.length)
-  let cursor = 0
-  const worker = async () => {
-    while (cursor < identifiers.length) {
-      const i = cursor++
-      results[i] = await resolveValid(ctx, identifiers[i], fallbackTier)
-    }
+  def: ChannelDef,
+  plan: string[],
+  maxItems: number,
+  previous: ReadonlyMap<string, ScheduleItem>,
+): Promise<Attempt> {
+  const result: Attempt = { items: [], lookups: 0, failures: 0 }
+  const included = new Set(def.include ?? [])
+  const step = Math.max(1, ctx.cfg.concurrency)
+
+  for (let at = 0; at < plan.length; at += step) {
+    const batch = plan.slice(at, at + step)
+    if (result.items.length >= maxItems && !included.has(batch[0])) break
+    const resolved = await Promise.all(batch.map((id) => lookUp(ctx, id)))
+
+    batch.forEach((id, i) => {
+      result.lookups++
+      const r = resolved[i]
+      if (!r) result.failures++
+      if (result.items.length >= maxItems && !included.has(id)) return
+
+      const verdict = r ? judge(r, def, ctx.cfg) : undefined
+      // Couldn't ask about it, but it was on air before: leave it on.
+      const item = verdict ? ('item' in verdict ? verdict.item : undefined) : previous.get(id)
+      if (!item) {
+        if (verdict && 'rejected' in verdict) ctx.log(`  -     ${id}: ${verdict.rejected}`)
+        return
+      }
+      result.items.push(item)
+      ctx.log(`  + ${String(result.items.length).padStart(2)}  ${item.durationSec}s  ${item.title}`)
+    })
   }
-  const n = Math.max(1, Math.min(ctx.cfg.concurrency, identifiers.length))
-  await Promise.all(Array.from({ length: n }, worker))
-  return results
+  return result
 }
 
-export async function buildSchedule(
-  cfg: CuratorConfig,
-  opts: BuildOptions,
-): Promise<ScheduleDoc> {
-  const cache = new Cache(opts.cacheDir)
-  const log = opts.onProgress ?? (() => {})
-  const ctx: ResolveContext = { cache, useCache: opts.useCache, cfg, log }
+export async function buildSchedule(cfg: CuratorConfig, opts: BuildOptions): Promise<BuildResult> {
+  const unknown = opts.onlyChannels.filter((id) => !cfg.channels.some((c) => c.id === id))
+  if (unknown.length > 0) throw new Error(`Unknown channel: ${unknown.join(', ')}`)
 
+  const log = opts.onProgress ?? (() => {})
+  const now = opts.now ?? Date.now
+  const ctx: ResolveContext = {
+    cache: new ItemCache(opts.cacheDir, now),
+    useCache: opts.useCache,
+    cfg,
+    log,
+    http: opts.http ?? defaultHttp,
+  }
+
+  const wanted = (id: string) => opts.onlyChannels.length === 0 || opts.onlyChannels.includes(id)
+  const previousById = new Map((opts.previous?.channels ?? []).map((c) => [c.id, c]))
   const globalExclude = new Set(cfg.exclude ?? [])
   const usedIds = new Set<string>()
-  const channels: Channel[] = []
+  // Channels left alone keep their programmes, so a rebuilt one can't take them.
+  for (const [id, channel] of previousById) {
+    if (!wanted(id)) for (const item of programmesOf(channel)) usedIds.add(item.id)
+  }
+
+  const built: Array<{ channel: Channel; previous?: Channel }> = []
+  const kept: BuildResult['kept'] = []
+  let rebuilt = 0
+  let outages = 0
 
   for (const def of cfg.channels) {
-    if (opts.onlyChannels.length > 0 && !opts.onlyChannels.includes(def.id)) continue
+    const previous = previousById.get(def.id)
+    if (!wanted(def.id)) {
+      if (previous) built.push({ channel: previous, previous })
+      continue
+    }
     log(`\n[${def.name}]`)
+    rebuilt++
     const maxItems = def.maxItems ?? cfg.defaultMaxItems
+    const banned = bannedFor(cfg, def)
+    // What could stay on air under today's rules if the rebuild doesn't work out.
+    const fallback = (previous ? programmesOf(previous) : []).filter(
+      (i) => !banned.has(i.id) && !usedIds.has(i.id) && !(def.tier === 'clean' && i.tier === 'grey'),
+    )
 
-    const candidates = def.search?.query
-      ? (await searchIdentifiers(def.search.query, {
-          rows: cfg.searchRows,
-          sort: def.search.sort,
-        })).map((r) => r.identifier)
-      : []
-    log(`  ${candidates.length} candidates`)
+    let candidates: string[] = []
+    let problem: string | undefined
+    if (def.search) {
+      try {
+        const found = await searchIdentifiers(def.search.query, { rows: cfg.searchRows, sort: def.search.sort }, ctx.http)
+        candidates = found.map((r) => r.identifier)
+        log(`  ${candidates.length} candidates`)
+      } catch (err) {
+        problem = (err as Error).message
+        outages++
+      }
+    }
 
-    const plan = planChannelIdentifiers(def, candidates, usedIds, globalExclude, maxItems)
+    let programmes = fallback
+    if (!problem) {
+      const plan = planChannelIdentifiers(def, candidates, usedIds, globalExclude, Infinity)
+      const attempt = await gather(ctx, def, plan, maxItems, new Map(fallback.map((i) => [i.id, i])))
+      if (attempt.failures * 2 >= attempt.lookups && attempt.failures > 0) {
+        problem = `${attempt.failures} of ${attempt.lookups} lookups failed`
+        outages++
+      } else if (attempt.items.length === 0 || attempt.items.length * 2 < fallback.length) {
+        problem = `only ${attempt.items.length} programmes found, had ${fallback.length}`
+      } else {
+        programmes = attempt.items
+      }
+    }
+    if (problem) {
+      kept.push({ id: def.id, reason: problem })
+      log(`  ! ${problem}; keeping the previous line-up (${fallback.length})`)
+      if (programmes.length === 0) continue
+    }
 
-    const resolvedAll = await resolveMany(ctx, plan, def.tier as Tier)
-    const items: ScheduleItem[] = []
-    plan.forEach((identifier, i) => {
-      const resolved = resolvedAll[i]
-      if (!resolved) return
-      items.push(toScheduleItem(resolved))
-      usedIds.add(identifier)
-      log(`  + ${items.length.toString().padStart(2)}  ${resolved.durationSec}s  ${resolved.title}`)
-    })
-
-    const finalItems = withBreaks(items, def.breaks, def.tier as Tier, def.id)
-
-    channels.push({
-      id: def.id,
-      name: def.name,
-      number: def.number,
-      tier: def.tier,
-      description: def.description,
-      items: finalItems,
-      sourceQuery: def.search?.query,
-      sourceSort: def.search?.sort,
+    for (const item of programmes) usedIds.add(item.id)
+    built.push({
+      previous,
+      channel: {
+        id: def.id,
+        name: def.name,
+        number: def.number,
+        tier: def.tier,
+        description: def.description,
+        items: withBreaks(programmes, def.breaks, def.tier, def.id),
+        sourceQuery: def.search?.query,
+        sourceSort: def.search?.sort,
+      },
     })
   }
 
-  const epoch = opts.epoch ?? Math.floor(Date.now() / 1000)
+  const nowSec = Math.floor(now() / 1000)
+  const epoch = opts.epoch ?? opts.previous?.epoch ?? nowSec
+  const channels = built.map(({ channel, previous }): Channel => {
+    const { items, epoch: _, ...rest } = channel
+    const own = previous && opts.epoch === undefined ? reanchor(previous, items, epoch, nowSec) : epoch
+    return own === epoch ? { ...rest, items } : { ...rest, epoch: own, items }
+  })
+
   return {
-    schema: 1,
-    generatedAt: new Date().toISOString(),
-    epoch,
-    channels,
+    doc: { schema: 1, generatedAt: new Date(now()).toISOString(), epoch, channels },
+    kept,
+    refused:
+      outages * 3 > rebuilt || channels.length === 0
+        ? `archive.org failed for ${outages} of ${rebuilt} channels`
+        : undefined,
   }
 }

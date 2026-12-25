@@ -7,6 +7,10 @@ import type { Tier } from '@couchmayne/schedule'
 // (channel) and the global `exclude` ban identifiers; `breaks` inserts
 // interstitial cards every N programs.
 //
+// A `clean` channel never carries a grey item: whatever the search turns up
+// must declare a public-domain or CC BY/BY-SA licence, or come from a
+// collection marked `trustSource`.
+//
 // Loop depth = number of items × their durations. Block channels repeat
 // quickly on purpose; network channels have a high `maxItems` so they take
 // days to cycle. Raise `maxItems` to deepen a channel.
@@ -27,6 +31,14 @@ export interface ChannelDef {
     query: string
     sort?: string
   }
+  /**
+   * Take the channel's tier for searched items that declare no licence. This
+   * is an assumption about the collection being searched, not proof about any
+   * one film, so it is set only where the collection itself is known for
+   * public-domain material. Without it such items count as grey, and a clean
+   * channel turns them down. Items in `include` are always taken as vouched for.
+   */
+  trustSource?: boolean
   /** Hard cap on *video* items per channel (breaks are added on top). */
   maxItems?: number
   /** Insert an interstitial "break" card every N programs. */
@@ -68,6 +80,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Vintage industrial, educational and ephemeral films.',
       search: { query: 'collection:prelinger AND mediatype:movies', sort: 'downloads desc' },
+      trustSource: true,
       maxItems: 60,
     },
     {
@@ -178,6 +191,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Public-domain spaceflight and science footage.',
       search: { query: 'collection:nasa AND mediatype:movies', sort: 'downloads desc' },
+      trustSource: true,
     },
     {
       id: 'sci-fi',
@@ -310,6 +324,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Nature and wildlife documentaries and travelogues.',
       search: { query: 'collection:prelinger AND mediatype:movies AND subject:nature' },
+      trustSource: true,
     },
     {
       id: 'newsreels',
@@ -326,6 +341,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Classroom films and educational shorts.',
       search: { query: 'collection:avgeeks AND mediatype:movies' },
+      trustSource: true,
     },
     // ---- Weird & oddities ----
     {
@@ -343,6 +359,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Weird instructional, safety and training films.',
       search: { query: 'collection:prelinger AND mediatype:movies AND (subject:training OR subject:safety)' },
+      trustSource: true,
     },
     {
       id: 'commercials',
@@ -369,6 +386,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Public-domain government and military training films.',
       search: { query: 'collection:prelinger AND mediatype:movies AND subject:military' },
+      trustSource: true,
     },
     {
       id: 'early-cgi',
@@ -412,6 +430,7 @@ export const config: CuratorConfig = {
       tier: 'clean',
       description: 'Mid-century travelogues and tourism films.',
       search: { query: 'collection:prelinger AND mediatype:movies AND (subject:travel OR subject:travelogue)' },
+      trustSource: true,
     },
 
     // ---- Grey soul tentpoles ----
