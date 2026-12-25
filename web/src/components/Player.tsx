@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Channel } from '@couchmayne/schedule'
 import { nowPlaying } from '@couchmayne/schedule'
 import type { PictureMode } from '../hooks/usePictureMode'
+import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useNoise, useStaticBurst } from '../effects/useFx'
 import { useTunerSound } from '../effects/useTunerSound'
 import { channelIdentity } from '../channels'
@@ -42,8 +43,8 @@ export function Player({
   const noiseRef = useRef<HTMLCanvasElement>(null)
   const staticRef = useRef<HTMLCanvasElement>(null)
   const loadedIdRef = useRef<string | null>(null)
-  const firstChannelRef = useRef(true)
-  const playClick = useTunerSound()
+  const { clickOn, toggleClick } = useTunerSound(channel?.id ?? null, videoRef)
+  const calm = useReducedMotion()
   const [status, setStatus] = useState<'loading' | 'playing' | 'idle'>('idle')
   const [infoVisible, setInfoVisible] = useState(true)
   const hideTimer = useRef<number | undefined>(undefined)
@@ -72,16 +73,8 @@ export function Player({
   const crt = mode === 'crt' || mode === 'crt-vhs'
   const vhs = mode === 'vhs' || mode === 'crt-vhs'
 
-  useNoise(noiseRef, vhs)
-  useStaticBurst(staticRef, channel?.id ?? null)
-
-  useEffect(() => {
-    if (firstChannelRef.current) {
-      firstChannelRef.current = false
-      return
-    }
-    playClick()
-  }, [channel?.id, playClick])
+  useNoise(noiseRef, vhs && !calm)
+  useStaticBurst(staticRef, channel?.id ?? null, !calm)
 
   useEffect(() => {
     if (!channel) {
@@ -244,6 +237,9 @@ export function Player({
         </button>
         <button className="fx-btn" onClick={onToggleOsd} title="Toggle VCR on-screen display">
           osd: {osd ? 'on' : 'off'}
+        </button>
+        <button className="fx-btn" onClick={toggleClick} aria-pressed={clickOn}>
+          tuner click: {clickOn ? 'on' : 'off'}
         </button>
         {status === 'loading' && <span className="ctrl-note">buffering…</span>}
       </div>
