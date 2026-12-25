@@ -24,6 +24,10 @@ sub init()
     m.hideTimer = m.top.FindNode("hideTimer")
     m.bannerTimer = m.top.FindNode("bannerTimer")
 
+    ' Plain black behind a picture that is still loading; Roku only uses the
+    ' scene's colour (black by default) once its background image is emptied.
+    m.top.backgroundURI = ""
+
     m.channels = []
     m.epoch = 0
     m.tuned = -1 ' channel on the screen
