@@ -46,6 +46,11 @@ describe('the shipped channels.json', () => {
     assert.deepEqual(grey.map(({ item }) => item.id), [])
   })
 
+  it('tags as grey what the config says is', () => {
+    const wrong = everyProgramme.filter(({ item }) => config.grey?.includes(item.id) && item.tier !== 'grey')
+    assert.deepEqual(wrong.map(({ item }) => item.id), [])
+  })
+
   it('airs each programme on one channel only, and nothing excluded', () => {
     assert.deepEqual(repeats(everyProgramme.map(({ item }) => item.id)), [])
     for (const channel of doc.channels) {

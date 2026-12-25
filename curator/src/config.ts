@@ -62,6 +62,8 @@ export interface CuratorConfig {
   concurrency: number
   /** Global ban-list of identifiers, applied to every channel. */
   exclude?: string[]
+  /** Identifiers that count as grey whatever licence their uploader declares. */
+  grey?: string[]
   channels: ChannelDef[]
 }
 
@@ -133,6 +135,32 @@ export const config: CuratorConfig = {
     'christmas-eves-d.-d.-teoli-jr.-a.-c.', // adult
     'CherryKnight', // adult
     'stripper_variety_girls', // adult
+  ],
+  // Commercial TV and films that came marked as free to share, by someone who
+  // plainly couldn't say so.
+  grey: [
+    'CherylShuman_ChristmasinAppalachiawithCharlesKuraltCherylShuman_ChristmasinAppalachi',
+    'halloween.ii.2009.1080p.brrip.x264.yify',
+    'adisneyhalloween1983',
+    'halloween-cartoons-1985',
+    'gilda-1946-restored-movie-720p-hd',
+    'cruis-n-world-nintendo-64-n-64-pal-60-gameplay-full-demostration-attract-mode-re',
+    '83826165',
+    '83832138',
+    '87443344',
+    '87564780',
+    'wwe-velocity-january-4-2003-hallo-riched-480p-h-264-youtube',
+    'wwe-velocity-may-24-2003-hallo-riched-480p-h-264-youtube',
+    'wwe-velocity-september-18-2004-hallo-riched-480p-h-264-youtube',
+    'feasting.on.waves',
+    'iron-chef-s01-vostfr-1080p-hdlight-x265_',
+    'cn-july-13-2004',
+    'camp-lazlo-s-03-e-01-hello-summer-goodbye-camp-301',
+    'pokemon-indigo-league-season-1-1998',
+    'jbvo-episodes_202405',
+    'Supaidman',
+    'flavor-of-love-season-1-episode-1-reality-tv-full-episodes-480p',
+    'rock-of-love-charm-school-s-01-e-01',
   ],
   channels: [
     // ---- Tentpoles ----

@@ -134,6 +134,14 @@ describe('buildSchedule', () => {
     assert.equal(doc.channels[0].items[0].licenseUrl, PD)
   })
 
+  it('counts an item the config calls grey as grey, whatever it declares', async () => {
+    const { fake, build } = setup()
+    fake.search = { a: ['x', 'y'], b: ['x', 'z'] }
+    const cfg = { ...configOf(channelDef('a'), channelDef('b', { tier: 'grey' })), grey: ['x'] }
+    const { doc } = await build(cfg)
+    assert.deepEqual(doc.channels.map((c) => c.items.map((i) => [i.id, i.tier])), [[['y', 'clean']], [['x', 'grey'], ['z', 'clean']]])
+  })
+
   it('takes a hand-picked item at its word when it declares nothing', async () => {
     const { fake, cfg, build } = setup(channelDef('a', { include: ['pick'], search: undefined }))
     fake.metadata.pick = film('pick', {})

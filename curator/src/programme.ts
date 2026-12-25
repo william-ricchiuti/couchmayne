@@ -33,7 +33,7 @@ function toScheduleItem(r: ResolvedItem, tier: Tier): ScheduleItem {
 export function judge(
   r: ResolvedItem,
   def: Pick<ChannelDef, 'tier' | 'include' | 'trustSource'>,
-  cfg: Pick<CuratorConfig, 'minDurationSec' | 'maxDurationSec'>,
+  cfg: Pick<CuratorConfig, 'minDurationSec' | 'maxDurationSec' | 'grey'>,
 ): Verdict {
   if (r.unavailable) return { rejected: r.unavailable }
   if (!r.mp4Url) return { rejected: 'no public MP4' }
@@ -41,7 +41,8 @@ export function judge(
   if (r.durationSec > cfg.maxDurationSec) return { rejected: `too long (${r.durationSec}s)` }
 
   const trusted = def.trustSource === true || (def.include?.includes(r.identifier) ?? false)
-  const tier = tierFor(readLicence(r.licenseUrls), def.tier, trusted)
+  const mislabelled = cfg.grey?.includes(r.identifier) ?? false
+  const tier = mislabelled ? 'grey' : tierFor(readLicence(r.licenseUrls), def.tier, trusted)
   if (def.tier === 'clean' && tier === 'grey') return { rejected: UNCLEAR_RIGHTS }
   return { item: toScheduleItem(r, tier) }
 }
