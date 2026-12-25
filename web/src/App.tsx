@@ -7,7 +7,7 @@ import { SearchResults, moveInSearch } from './components/SearchResults'
 import { Standby } from './components/Standby'
 import { useOsd, usePictureMode } from './hooks/usePictureMode'
 import { headerClock } from './clock'
-import { surf } from './keys'
+import { isComposing, surf } from './keys'
 import { findPrograms } from './lineup'
 import { watchSchedule } from './schedule-doc'
 import type { ScheduleWatcher } from './schedule-doc'
@@ -135,6 +135,8 @@ export default function App() {
     (id: string) => {
       selectChannel(id)
       setView('now')
+      // The guide is about to go, and the keyboard focus in it.
+      if (document.activeElement?.closest('.epg')) focusTuned.current = true
     },
     [selectChannel],
   )
@@ -144,7 +146,8 @@ export default function App() {
     [doc, showGrey],
   )
 
-  // Filters decide which rows are listed, never which channel is on.
+  // Search and favorites decide which rows are listed, never which channel is
+  // on. Hiding the off-air tapes does take their channels off the air.
   const selected = channels.find((c) => c.id === selectedId) ?? channels[0] ?? null
 
   const q = query.trim().toLowerCase()
@@ -172,12 +175,12 @@ export default function App() {
     if (title) document.title = title
   }, [title])
 
-  // The result that was picked is gone from the page, so hand focus to the
-  // channel it tuned, or to the TV if a filter hides that row.
+  // What was pressed may be gone from the page, so hand focus to the channel
+  // it tuned, or to the TV if a filter hides that row.
   useEffect(() => {
     if (!focusTuned.current) return
     focusTuned.current = false
-    const row = document.querySelector<HTMLElement>('.guide [aria-current="true"]')
+    const row = document.querySelector<HTMLElement>('main [aria-current="true"]')
     ;(row ?? document.getElementById('tv'))?.focus({ preventScroll: true })
   })
 
@@ -189,7 +192,10 @@ export default function App() {
     },
     onSurf: (step) => {
       const next = surf(listed, selected, step)
-      if (next) selectChannel(next.id)
+      if (!next) return
+      selectChannel(next.id)
+      // So that Enter turns on this channel instead of pressing "Guide" again.
+      if (view === 'guide') focusTuned.current = true
     },
     onFavorite: () => {
       if (selected) toggleFavorite(selected.id)
@@ -230,7 +236,7 @@ export default function App() {
   const empty = (
     <div className="guide-empty">
       {q !== '' ? (
-        <p>No channels match “{query.trim()}”.</p>
+        <p>No {favOnly ? 'favorites' : 'channels'} match “{query.trim()}”.</p>
       ) : (
         <>
           <p>
@@ -282,7 +288,7 @@ export default function App() {
             }}
             onKeyDown={(e) => {
               moveInSearch(e, searchRef.current)
-              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+              if (e.key !== 'Enter' || isComposing(e.nativeEvent)) return
               const first = channelMatches[0] ?? programMatches[0]?.channel
               if (first) pickResult(first.id)
             }}
@@ -375,7 +381,10 @@ export default function App() {
         </div>
       )}
       <div className="sr-only" role="status">
-        {dial?.unknown ? `No channel ${dial.text}` : selected && `${selected.number} ${selected.name}`}
+        {/* With the TV showing, the player says which channel is on. */}
+        {dial?.unknown
+          ? `No channel ${dial.text}`
+          : view === 'guide' && selected && `${selected.number} ${selected.name}`}
       </div>
 
       <footer className="foot">
