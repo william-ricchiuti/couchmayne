@@ -876,3 +876,14 @@ button { touch-action: manipulation; }
   .ib-prog i { background: Highlight; }
   .power::before { forced-color-adjust: none; }
 }
+
+/* ---- on paper: what's on, in black on white ---- */
+@media print {
+  html, body, #root, .app, .layout, .layout-wide { display: block; height: auto; }
+  *, *::before, *::after { background: none !important; box-shadow: none !important; text-shadow: none !important; color: #000 !important; }
+  .app::before, .app::after, .skip, .colorbar, .topbar > :not(.brand):not(.clock), .search-results, .player, .star, .dial { display: none; }
+  .clock { display: block; }
+  .guide, .epg, .epg-inner { display: block; min-width: 0; padding: 0; overflow: visible; }
+  .guide-header, .epg-colhead, .epg-colhead .gap, .erow .chan { position: static; }
+  .guide-row, .erow { break-inside: avoid; }
+}
