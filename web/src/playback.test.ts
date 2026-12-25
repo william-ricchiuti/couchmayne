@@ -2,13 +2,13 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Channel, ScheduleItem } from '@couchmayne/schedule'
+import { timeOfDay } from './clock'
 import {
   STALL_LIMIT_MS,
   airingAt,
   announcement,
   badgeFor,
   cardFor,
-  clockTime,
   isPastEnd,
   lengthLabel,
   liveOffsetSec,
@@ -48,7 +48,7 @@ describe('airingAt', () => {
     const a = airingAt(channel(video('a', 100), pause, video('b', 100)), EPOCH, EPOCH + 10)
     assert.equal(a.next?.item.id, 'b')
     assert.equal(a.next?.startSec, EPOCH + 120)
-    assert.equal(nextUpLine(a), `Next up at ${clockTime(EPOCH + 120)}: b`)
+    assert.equal(nextUpLine(a), `Next up at ${timeOfDay(EPOCH + 120)}: b`)
   })
 
   it('copes with an empty channel', () => {
@@ -106,6 +106,12 @@ describe('cardFor', () => {
     const a = at(video('a', 9), video('b', 9))
     assert.equal(announcement(channel(), a, null), 'Channel 3, Toons. Now showing: a')
     assert.match(announcement(channel(), a, 'trouble'), /Technical difficulties.*Next up at .*: b$/)
+  })
+
+  it('calls a break by its own name', () => {
+    const card = { ...pause, title: 'HOLIDAY CARD' }
+    assert.match(announcement(channel(), at(pause, video('b', 9)), 'break'), /Toons\. Short break\. Next up/)
+    assert.match(announcement(channel(), at(card, video('b', 9)), 'break'), /Toons\. Holiday card\. Next up/)
   })
 })
 

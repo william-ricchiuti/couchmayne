@@ -1,10 +1,10 @@
 import { memo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { Channel, ScheduleItem } from '@couchmayne/schedule'
-import { nowPlaying } from '@couchmayne/schedule'
 import { channelIdentity } from '../channels'
 import { useFollowTuned } from '../follow'
-import { nextProgram } from '../lineup'
+import { shortTag } from '../lineup'
+import { airingAt } from '../playback'
 
 interface GuideProps {
   channels: Channel[]
@@ -28,9 +28,9 @@ interface RowProps {
   onToggleFavorite: (id: string) => void
 }
 
-function metaOf(item: ScheduleItem): string {
+function metaOf(item: ScheduleItem, channelName: string): string {
   if (item.kind === 'break') return 'back in a moment'
-  return [item.year, `${Math.max(1, Math.round(item.durationSec / 60))}m`, item.tags?.[0]].filter(Boolean).join(' · ')
+  return [item.year, `${Math.max(1, Math.round(item.durationSec / 60))}m`, shortTag(item, channelName)].filter(Boolean).join(' · ')
 }
 
 // The clock ticks every second; a row only redraws when its programme changes.
@@ -58,7 +58,7 @@ const Row = memo(function Row({ channel, item, nextTitle, tuned, favorite, onSel
             )}
           </span>
           <span className="ch-now">{item.title}</span>
-          <span className="ch-meta">{metaOf(item)}</span>
+          <span className="ch-meta">{metaOf(item, channel.name)}</span>
           <span className="ch-next">
             <b>NEXT</b> {nextTitle}
           </span>
@@ -89,13 +89,13 @@ export function Guide({ channels, epoch, nowSec, selectedId, favorites, empty, o
       </div>
       {channels.length === 0 && empty}
       {channels.map((channel) => {
-        const np = nowPlaying(channel, epoch, nowSec)
+        const { item, next } = airingAt(channel, epoch, nowSec)
         return (
           <Row
             key={channel.id}
             channel={channel}
-            item={np.item}
-            nextTitle={nextProgram(channel, np.itemIndex)?.title ?? '—'}
+            item={item}
+            nextTitle={next?.item.title ?? '—'}
             tuned={channel.id === selectedId}
             favorite={favorites.has(channel.id)}
             onSelect={onSelect}

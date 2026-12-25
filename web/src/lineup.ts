@@ -19,14 +19,18 @@ export function lineup(channel: Channel, epoch: number, atSec: number, count = 2
   return { now, upcoming: rest.filter((a) => a.item.kind !== 'break').slice(0, count) }
 }
 
-/** The programme that follows `itemIndex`, skipping station breaks. */
-export function nextProgram(channel: Channel, itemIndex: number): ScheduleItem | null {
-  const n = channel.items.length
-  for (let step = 1; step <= n; step++) {
-    const item = channel.items[(itemIndex + step) % n]
-    if (item.kind !== 'break') return item
-  }
-  return null
+const LONGEST_TAG = 24
+
+/**
+ * One short tag to show with a programme. Uploaders put whole comma-separated
+ * lists in one tag, and tag things with their own title, the channel or a year.
+ */
+export function shortTag(item: ScheduleItem, channelName: string): string | undefined {
+  const known = [item.title, channelName, item.decade ?? ''].map((s) => s.toLowerCase())
+  return item.tags
+    ?.flatMap((t) => t.split(/[,;]/))
+    .map((t) => t.trim())
+    .find((t) => t !== '' && t.length <= LONGEST_TAG && !/^\d+$/.test(t) && !known.includes(t.toLowerCase()))
 }
 
 export interface ProgramMatch {

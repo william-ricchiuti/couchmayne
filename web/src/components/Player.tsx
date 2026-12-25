@@ -7,7 +7,8 @@ import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useNoise, useStaticBurst } from '../effects/useFx'
 import { useTunerSound } from '../effects/useTunerSound'
 import { channelIdentity } from '../channels'
-import { airingAt, announcement, cardFor, lengthLabel, nextUpLine } from '../playback'
+import { shortTag } from '../lineup'
+import { airingAt, announcement, breakTitle, cardFor, lengthLabel, nextUpLine } from '../playback'
 import { Osd } from './Osd'
 
 interface PlayerProps {
@@ -17,7 +18,7 @@ interface PlayerProps {
   mode: PictureMode
   osd: boolean
   isFavorite: boolean
-  onToggleFavorite?: () => void
+  onToggleFavorite: () => void
   onCycleMode: () => void
   onToggleOsd: () => void
 }
@@ -32,7 +33,7 @@ function formatRemaining(sec: number): string {
 }
 
 /** Credit for the uploader: some of these are CC BY, and people want to find the tape. */
-function SourceLink({ item }: { item: ScheduleItem & { creator?: string; licenseUrl?: string } }) {
+function SourceLink({ item }: { item: ScheduleItem }) {
   return (
     <>
       <a
@@ -83,6 +84,7 @@ export function Player({
   const id = channel && channelIdentity(channel)
   const item = airing?.item
   const card = airing && cardFor(airing, phase)
+  const tag = channel && item && shortTag(item, channel.name)
   const upNext = airing ? nextUpLine(airing) : ''
   const progressPct = airing
     ? Math.min(100, Math.max(0, ((nowSec - airing.startSec) / airing.item.durationSec) * 100))
@@ -104,7 +106,7 @@ export function Player({
         />
         {!channel && <div className="player-empty">select a channel</div>}
 
-        {channel && id && card === 'break' && (
+        {channel && id && item && card === 'break' && (
           <div className="break-card">
             <span className="badge" style={{ background: id.color }}>
               {id.mono}
@@ -112,7 +114,9 @@ export function Player({
             <div className="break-label">
               {channel.number} {channel.name}
             </div>
-            <div className="break-title">Short break. {upNext}</div>
+            <div className="break-title">
+              {breakTitle(item)}. {upNext}
+            </div>
           </div>
         )}
         {(card === 'trouble' || card === 'over') && (
@@ -158,12 +162,12 @@ export function Player({
               <div className="ib-top">
                 {channel.number} {channel.name}
               </div>
-              <div className="ib-title">{item.kind === 'break' ? 'Short break' : item.title}</div>
+              <div className="ib-title">{item.kind === 'break' ? breakTitle(item) : item.title}</div>
               <div className="ib-meta">
                 {item.year ? `${item.year} · ` : ''}
                 {lengthLabel(item.durationSec)}
                 {item.decade ? ` · ${item.decade}` : ''}
-                {item.tags?.[0] ? ` · ${item.tags[0]}` : ''}
+                {tag ? ` · ${tag}` : ''}
               </div>
               <div className="ib-prog">
                 <i style={{ width: `${progressPct}%` }} />
@@ -186,11 +190,9 @@ export function Player({
 
       {channel && (
         <div className="ctrl">
-          {onToggleFavorite && (
-            <button className="fav-btn" onClick={onToggleFavorite} aria-pressed={isFavorite}>
-              {isFavorite ? '★' : '☆'} favorite
-            </button>
-          )}
+          <button className="fav-btn" onClick={onToggleFavorite} aria-pressed={isFavorite}>
+            {isFavorite ? '★' : '☆'} favorite
+          </button>
           {canStartOver && (
             <button className="start-over" onClick={startOver}>
               ↺ start over

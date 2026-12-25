@@ -1,11 +1,11 @@
 import { memo, useRef } from 'react'
 import type { ReactNode } from 'react'
-import type { Airing, Channel, ScheduleItem } from '@couchmayne/schedule'
+import type { Airing, Channel } from '@couchmayne/schedule'
 import { nowPlaying } from '@couchmayne/schedule'
 import { channelIdentity } from '../channels'
 import { timeOfDay } from '../clock'
 import { useFollowTuned } from '../follow'
-import { lineup } from '../lineup'
+import { lineup, shortTag } from '../lineup'
 
 interface EpgGridProps {
   channels: Channel[]
@@ -28,13 +28,9 @@ interface RowProps {
 
 const COLUMNS = ['NOW', 'NEXT', 'LATER']
 
-function genreOf(item: ScheduleItem): string {
-  return (item.tags?.[0] ?? item.decade ?? '').toUpperCase()
-}
-
-function Cell({ airing }: { airing: Airing | undefined }) {
+function Cell({ airing, channelName }: { airing: Airing | undefined; channelName: string }) {
   if (!airing) return <span className="t">—</span>
-  const genre = genreOf(airing.item)
+  const genre = (shortTag(airing.item, channelName) ?? airing.item.decade ?? '').toUpperCase()
   return (
     <>
       <div className="t">{airing.item.title}</div>
@@ -76,7 +72,7 @@ const Row = memo(function Row({ channel, epoch, startedSec, tuned, onSelect }: R
           aria-label={`${COLUMNS[i]}: ${airing ? `${airing.item.title}, ${timeOfDay(airing.startSec)}` : 'nothing listed'}`}
           onClick={() => onSelect(channel.id)}
         >
-          <Cell airing={airing} />
+          <Cell airing={airing} channelName={channel.name} />
         </button>
       ))}
     </div>

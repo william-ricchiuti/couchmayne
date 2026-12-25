@@ -3,11 +3,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { nowPlaying } from '@couchmayne/schedule'
 import type { ScheduleDoc } from '@couchmayne/schedule'
-import { timeOfDay } from './clock'
-import { findPrograms, lineup, nextProgram } from './lineup'
-import { airingAt, clockTime } from './playback'
+import { findPrograms, lineup } from './lineup'
+import { airingAt } from './playback'
 
 const doc = JSON.parse(
   readFileSync(new URL('../public/data/channels.json', import.meta.url), 'utf8'),
@@ -25,14 +23,12 @@ describe('every view of a channel', () => {
         const where = `${channel.id} at ${at}`
         const player = airingAt(channel, doc.epoch, at)
         const { now, upcoming } = lineup(channel, doc.epoch, at)
-        const { itemIndex } = nowPlaying(channel, doc.epoch, at)
 
         assert.equal(now?.item, player.item, where)
         assert.equal(now?.startSec, player.startSec, where)
         assert.equal(now?.endSec, player.endSec, where)
         assert.equal(upcoming[0]?.item, player.next?.item, where)
         assert.equal(upcoming[0]?.startSec, player.next?.startSec, where)
-        assert.equal(nextProgram(channel, itemIndex), player.next?.item, where)
       }
     }
   })
@@ -45,9 +41,5 @@ describe('every view of a channel', () => {
       assert.equal(found.airing.item, item, channel.id)
       assert.equal(found.airing.startSec, startSec, channel.id)
     }
-  })
-
-  it('writes the time the same way', () => {
-    for (const at of MOMENTS) assert.equal(clockTime(at), timeOfDay(at))
   })
 })

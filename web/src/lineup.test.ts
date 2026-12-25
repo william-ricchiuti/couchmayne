@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Channel, ScheduleItem } from '@couchmayne/schedule'
-import { findPrograms, lineup, nextProgram } from './lineup'
+import { findPrograms, lineup, shortTag } from './lineup'
 
 const EPOCH = 1_700_000_000
 const HOUR = 3600
@@ -37,20 +37,29 @@ describe('lineup', () => {
     assert.deepEqual(lineup(c, EPOCH, now!.startSec), lineup(c, EPOCH, EPOCH + 140))
   })
 
+  it('has nothing coming up on a channel of breaks', () => {
+    assert.deepEqual(titles(lineup(channel('b', [item('BREAK', 1, 'break')]), EPOCH, EPOCH)), ['BREAK'])
+  })
+
   it('is empty for a channel with nothing on it', () => {
     assert.deepEqual(lineup(channel('e', []), EPOCH, EPOCH), { now: undefined, upcoming: [] })
   })
 })
 
-describe('nextProgram', () => {
-  it('skips breaks and wraps round the end of the loop', () => {
-    const c = channel('b', [item('a', 1), item('b', 1), item('BREAK', 1, 'break')])
-    assert.equal(nextProgram(c, 0)?.title, 'b')
-    assert.equal(nextProgram(c, 1)?.title, 'a')
+describe('shortTag', () => {
+  const tagOf = (tags: string[] | undefined, more: Partial<ScheduleItem> = {}) =>
+    shortTag({ ...item('Duck and Cover', 60), tags, ...more }, 'NASA')
+
+  it('takes one tag out of a list', () => {
+    assert.equal(tagOf(['Drama', 'Crime']), 'Drama')
+    assert.equal(tagOf(['science fiction; feature film']), 'science fiction')
+    assert.equal(tagOf(['NASA, NASA eClips, NIA']), 'NASA eClips')
   })
-  it('is null when there is no programme at all', () => {
-    assert.equal(nextProgram(channel('e', []), 0), null)
-    assert.equal(nextProgram(channel('b', [item('BREAK', 1, 'break')]), 0), null)
+  it('skips the title, the channel, years, the decade and long ones', () => {
+    assert.equal(tagOf(['duck and cover', 'nasa', '1951', '1950s', 'Atomic-nuclear: Civil defense', 'Animation'], { decade: '1950s' }), 'Animation')
+  })
+  it('is nothing when there is nothing short to say', () => {
+    for (const none of [undefined, [], ['NASA'], [' , ;']]) assert.equal(tagOf(none), undefined)
   })
 })
 

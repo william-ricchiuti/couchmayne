@@ -1,5 +1,6 @@
 import type { Channel, ScheduleItem } from '@couchmayne/schedule'
 import { nowPlaying } from '@couchmayne/schedule'
+import { timeOfDay } from './clock'
 
 // The decisions behind the player, with no DOM and no React, so they can be
 // tested on their own. player-control.ts carries them out on the <video>.
@@ -146,16 +147,17 @@ export function stepWatch(
   }
 }
 
-export function clockTime(sec: number): string {
-  return new Date(sec * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-}
-
 export function nextUpLine(airing: Airing): string {
-  return airing.next ? `Next up at ${clockTime(airing.next.startSec)}: ${airing.next.item.title}` : ''
+  return airing.next ? `Next up at ${timeOfDay(airing.next.startSec)}: ${airing.next.item.title}` : ''
 }
 
 export function lengthLabel(sec: number): string {
   return sec < 60 ? `${Math.round(sec)} sec` : `${Math.round(sec / 60)} min`
+}
+
+/** "SHORT BREAK" in the data, "Short break" on the card. */
+export function breakTitle(item: ScheduleItem): string {
+  return item.title.charAt(0).toUpperCase() + item.title.slice(1).toLowerCase()
 }
 
 /** What a screen reader hears on tuning in, and when something goes wrong. */
@@ -164,7 +166,7 @@ export function announcement(channel: Channel, airing: Airing, card: Card | null
   const next = nextUpLine(airing)
   switch (card) {
     case 'break':
-      return `${where} Short break. ${next}`
+      return `${where} ${breakTitle(airing.item)}. ${next}`
     case 'trouble':
       return `${where} Technical difficulties, please stand by. ${next}`
     case 'over':
