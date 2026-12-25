@@ -21,7 +21,7 @@ export function useFollowTuned(boxRef: RefObject<HTMLElement>, rowSelector: stri
     if (!box || !button || !row) return
     const boxTop = box.getBoundingClientRect().top + box.clientTop
     const { top, bottom } = row.getBoundingClientRect()
-    const head = box.querySelector<HTMLElement>('.guide-header')?.offsetHeight ?? 0
+    const head = box.querySelector<HTMLElement>('.guide-header, .epg-colhead')?.offsetHeight ?? 0
     box.scrollTop = nearestScroll(box.scrollTop, box.clientHeight, head, top - boxTop, bottom - boxTop)
     const focused = document.activeElement
     if (focused && box.contains(focused) && !row.contains(focused)) button.focus({ preventScroll: true })

@@ -167,6 +167,11 @@ export default function App() {
     focusTuned.current = true
   }
 
+  const title = selected && `${selected.name} (${selected.number}) · CouchMayne`
+  useEffect(() => {
+    if (title) document.title = title
+  }, [title])
+
   // The result that was picked is gone from the page, so hand focus to the
   // channel it tuned, or to the TV if a filter hides that row.
   useEffect(() => {
@@ -243,10 +248,22 @@ export default function App() {
 
   return (
     <div className="app">
+      {view === 'now' && (
+        <a
+          className="skip"
+          href="#tv"
+          onClick={(e) => {
+            e.preventDefault()
+            document.getElementById('tv')?.focus()
+          }}
+        >
+          Skip to the TV
+        </a>
+      )}
       <div className="colorbar" />
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark">CouchMayne</span>
+          <h1 className="brand-mark">CouchMayne</h1>
           <span className="brand-sub">{channels.length} CH</span>
         </div>
         <div className="search-row" role="search">
@@ -272,20 +289,31 @@ export default function App() {
           />
         </div>
         <div className="spacer" />
-        <div className="view-toggle">
-          <button className={'vt' + (view === 'now' ? ' active' : '')} onClick={() => setView('now')}>
-            Now
-          </button>
-          <button className={'vt' + (view === 'guide' ? ' active' : '')} onClick={() => setView('guide')}>
-            Guide
-          </button>
+        <div className="view-toggle" role="group" aria-label="View">
+          {(['now', 'guide'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              className={'vt' + (view === v ? ' active' : '')}
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+            >
+              {v === 'now' ? 'Now' : 'Guide'}
+            </button>
+          ))}
         </div>
-        <button className={'fav-btn' + (favOnly ? ' on' : '')} onClick={() => setFavOnly((v) => !v)} title="Show favorites only">
+        <button
+          type="button"
+          className={'fav-btn' + (favOnly ? ' on' : '')}
+          aria-pressed={favOnly}
+          onClick={() => setFavOnly((v) => !v)}
+          title="Show favorites only"
+        >
           ★ favorites
         </button>
-        <label className="tier-toggle" title="Toggle grey content (copyrighted VHS rips)">
+        <label className="tier-toggle" title="Show channels made of off-air home recordings. Rights are unclear.">
           <input type="checkbox" checked={showGrey} onChange={toggleGrey} />
-          <span>grey</span>
+          <span>off-air tapes</span>
         </label>
         <span className="clock">{headerClock(nowSec)}</span>
       </header>
@@ -308,11 +336,11 @@ export default function App() {
       )}
 
       {view === 'guide' ? (
-        <div className="layout-wide">
+        <main className="layout-wide">
           <EpgGrid channels={listed} epoch={doc.epoch} nowSec={nowSec} selectedId={selected?.id ?? null} empty={empty} onSelect={tuneTo} />
-        </div>
+        </main>
       ) : (
-        <div className="layout">
+        <main className="layout">
           <Guide
             channels={listed}
             epoch={doc.epoch}
@@ -337,15 +365,18 @@ export default function App() {
             onCycleMode={cycle}
             onToggleOsd={toggleOsd}
           />
-        </div>
+        </main>
       )}
 
       {dial && (
-        <div className="dial" role="status">
+        <div className="dial" aria-hidden>
           {dial.text}
-          {dial.unknown && <small> no such channel</small>}
+          {dial.unknown && <small style={{ fontSize: '0.3em' }}> no such channel</small>}
         </div>
       )}
+      <div className="sr-only" role="status">
+        {dial?.unknown ? `No channel ${dial.text}` : selected && `${selected.number} ${selected.name}`}
+      </div>
 
       <footer className="foot">
         <span>{channels.length} channels</span>
@@ -353,6 +384,12 @@ export default function App() {
         <span>content streams direct from archive.org</span>
         <span>·</span>
         <span>not affiliated with the Internet Archive</span>
+        <span>·</span>
+        <a href="https://github.com/william-ricchiuti/couchmayne/issues" target="_blank" rel="noreferrer">
+          report a problem or request a removal
+        </a>
+        <span>·</span>
+        <span>keys: 0–9 channel, ↑↓ surf, / search, f favorite, i info</span>
       </footer>
     </div>
   )

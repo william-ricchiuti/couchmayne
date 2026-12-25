@@ -68,8 +68,14 @@ const Row = memo(function Row({ channel, epoch, startedSec, tuned, onSelect }: R
       </button>
       {[now, ...upcoming].concat([undefined, undefined]).slice(0, 3).map((airing, i) => (
         // One Tab stop per channel: these do the same as the channel button.
-        <button type="button" className="ecell" key={i} tabIndex={-1} onClick={() => onSelect(channel.id)}>
-          <span className="sr-only">{COLUMNS[i]}: </span>
+        <button
+          type="button"
+          className="ecell"
+          key={i}
+          tabIndex={-1}
+          aria-label={`${COLUMNS[i]}: ${airing ? `${airing.item.title}, ${timeOfDay(airing.startSec)}` : 'nothing listed'}`}
+          onClick={() => onSelect(channel.id)}
+        >
           <Cell airing={airing} />
         </button>
       ))}
