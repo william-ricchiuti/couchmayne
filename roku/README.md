@@ -31,8 +31,8 @@ pause or rewind: it's TV.
 - `components/MainScene.*`: guide, banner, stand-by card and `Video` player.
 - `data/channels.json`: the schedule, committed. `npm run curate` in the repo
   root rewrites it together with the web app's copy.
-- `images/`, `fonts/`: icons, splash screens, Pixelify Sans (SIL Open Font
-  License 1.1, https://scripts.sil.org/OFL).
+- `images/`, `fonts/`: icons, splash screens, Pixelify Sans and its
+  licence (SIL Open Font License 1.1), which has to stay in the zip.
 - `check.mjs`: checks, not part of the app.
 
 ## Settings
@@ -54,8 +54,8 @@ The picture itself always streams from archive.org.
 node roku/check.mjs    # from the repo root, Node 22.18 or newer
 ```
 
-It looks for missing files, wrong image sizes, unknown functions and unbalanced
-blocks, and compares `schedule.brs` with the web app's schedule. It does not
+It looks for missing files, wrong image sizes, unknown functions, reserved words
+and unbalanced blocks, brackets and tags, and compares `schedule.brs` with the web app's schedule. It does not
 compile BrightScript or play anything.
 
 ## Install on your Roku (Developer Mode)

@@ -1,6 +1,6 @@
 // Checks the Roku app without a Roku: `node roku/check.mjs` (Node 22.18+).
 // It cannot compile BrightScript. It catches the slips a device would refuse
-// (unknown functions, missing files, unbalanced blocks) and runs schedule.brs,
+// (unknown functions, missing files, unbalanced blocks, reserved words) and runs schedule.brs,
 // turned into JavaScript line by line, against the TypeScript original.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -47,19 +47,23 @@ for (const key of ['title', 'major_version', 'minor_version', 'build_version']) 
   expect(manifest[key], `manifest: ${key} is missing`)
 }
 expect(manifest.rsg_version === '1.3', 'manifest: rsg_version must be 1.3')
+expect(existsSync(root + 'fonts/PixelifySans-OFL.txt'), 'fonts: the font may only ship with its licence text')
 expect(manifest.ui_resolutions === 'fhd', 'manifest: the layout needs ui_resolutions=fhd')
 
 // ---- BrightScript files
 
 const BUILT_IN = new Set(['createobject', 'type', 'int', 'instr', 'lcase', 'chr', 'wait', 'parsejson', 'readasciifile'])
 const SYNTAX = new Set(['if', 'and', 'or', 'not', 'mod', 'then', 'function', 'sub', 'return', 'while', 'in', 'to'])
-const RESERVED = /^(box|dim|each|eval|goto|let|line_num|next|objfun|pos|print|rem|run|step|stop|tab|const)$/i
+// https://developer.roku.com/dev/docs/reserved-words
+const RESERVED =
+  /^(and|box|createobject|dim|each|else|elseif|end|endfunction|endif|endsub|endwhile|eval|exit|exitwhile|false|for|function|getglobalaa|getlastruncompileerror|getlastrunruntimeerror|goto|if|invalid|let|line_num|next|not|objfun|or|pos|print|rem|return|run|step|stop|sub|tab|then|to|true|type|while)$/i
 const scripts = {}
 
 for (const file of ['source', 'components'].flatMap((d) => readdirSync(root + d).map((f) => `${d}/${f}`))) {
   if (!file.endsWith('.brs')) continue
   const script = (scripts[file] = { defined: new Set(), called: new Set(), nodes: new Set(), observers: new Set() })
   const open = []
+  let depth = 0
   read(file).split('\n').forEach((raw, i) => {
     const at = `${file}:${i + 1}`
     const line = code(raw)
@@ -68,10 +72,22 @@ for (const file of ['source', 'components'].flatMap((d) => readdirSync(root + d)
     if (opens) open.push(opens[1].toLowerCase())
     if (closes) expect(open.pop() === closes[1].toLowerCase(), `${at}: "${line}" closes nothing`)
 
-    const definition = line.match(/^(?:sub|function) (\w+)/i)
+    const definition = line.match(/^(?:sub|function) (\w+)\((.*)\)/i)
     if (definition) script.defined.add(definition[1].toLowerCase())
     const assigned = line.match(/^(?:for (?:each )?)?(\w+)(?: = | in )/i)
-    if (assigned) expect(!RESERVED.test(assigned[1]), `${at}: "${assigned[1]}" is a reserved word`)
+    const parameters = definition ? [...definition[2].matchAll(/(\w+) as /gi)] : []
+    for (const [, name] of [assigned, ...parameters].filter(Boolean)) {
+      expect(!RESERVED.test(name), `${at}: "${name}" is a reserved word`)
+    }
+    const value = line.match(/(?:^|\bthen )return\b(.*)$/i)
+    if (value) expect((open[0] === 'function') === (value[1] !== ''), `${at}: only a function returns a value, and it must`)
+    expect(!raw.replace(/"[^"]*"/g, '').replace(/'.*/, '').includes('"'), `${at}: a string is not closed`)
+    for (const c of line) depth += '([{'.includes(c) ? 1 : ')]}'.includes(c) ? -1 : 0
+    if (closes && open.length === 0) {
+      expect(depth === 0, `${at}: brackets don't match above`)
+      depth = 0
+    }
+    expect(!/[=!]=/.test(line), `${at}: BrightScript compares with = and <>`)
     expect(!/^const\b/i.test(line), `${at}: BrightScript has no const`)
 
     if (!definition) {
@@ -104,6 +120,13 @@ for (const file of readdirSync(root + 'components').filter((f) => f.endsWith('.x
   const xml = read(`components/${file}`).replace(/<!--[\s\S]*?-->/g, '')
   const name = xml.match(/<component name="(\w+)"/)?.[1]
   expect(`${name}.xml` === file, `${file}: component is named ${name}`)
+
+  const tags = []
+  for (const [, end, tag, alone] of xml.matchAll(/<(\/?)(\w+)(?:"[^"]*"|[^">])*?(\/?)>/g)) {
+    if (end) expect(tags.pop() === tag, `${file}: </${tag}> closes nothing`)
+    else if (!alone) tags.push(tag)
+  }
+  expect(tags.length === 0, `${file}: <${tags.at(-1)}> is never closed`)
 
   const uris = [...xml.matchAll(/uri="pkg:\/([^"]+)"/gi)].map((m) => m[1])
   for (const uri of uris) expect(existsSync(root + uri), `${file}: no file ${uri}`)
