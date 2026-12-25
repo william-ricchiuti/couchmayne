@@ -81,9 +81,8 @@ export function parseDuration(value: unknown): number | undefined {
   const text = value.trim().toLowerCase()
 
   if (/^\d+(\.\d+)?$/.test(text)) return positive(Number(text))
-  if (/^\d+(:\d{1,2}){1,2}(\.\d+)?$/.test(text)) {
-    return positive(text.split(':').reduce((total, part) => total * 60 + Number(part), 0))
-  }
+  const clock = text.match(/\d+(:\d{1,2}){1,2}(\.\d+)?/)?.[0]
+  if (clock) return positive(clock.split(':').reduce((total, part) => total * 60 + Number(part), 0))
 
   const parts = [...text.matchAll(/(\d+(?:\.\d+)?)\s*(h|m|s)(?:ours?|rs?|inutes?|ins?|econds?|ecs?)?(?![a-z])/g)]
   const unit = { h: 3600, m: 60, s: 1 }
@@ -145,9 +144,16 @@ const isPrivate = (f: ArchiveFile) => f.private === true || f.private === 'true'
 /** The film a file is a copy of: archive.org adds .ia and _512kb copies beside the upload. */
 const stemOf = (f: ArchiveFile) => (f.name ?? '').replace(/(\.ia|_512kb)?\.mp4$/i, '')
 
-/** The copy of one film to stream, in order of preference. */
+const H265 = /[xh][. -]?265|hevc/i
+
+/**
+ * The copy of one film to stream, in order of preference. The upload itself
+ * comes first unless it is H.265, which many browsers can't play.
+ */
 function copyOf(files: ArchiveFile[], stem: string): ArchiveFile | undefined {
-  for (const ending of ['.mp4', '.ia.mp4', '_512kb.mp4']) {
+  const endings = ['.mp4', '.ia.mp4', '_512kb.mp4']
+  if (H265.test(stem)) endings.push(endings.shift() as string)
+  for (const ending of endings) {
     const file = files.find((f) => (f.name ?? '').toLowerCase() === (stem + ending).toLowerCase())
     if (file) return file
   }
@@ -172,12 +178,19 @@ export function pickMp4(identifier: string, files: ArchiveFile[] | undefined): A
   // its first episode, not at whichever one happens to run longest.
   const episodes = atLeast(0.45)
   const stems = [...new Set(episodes.map(stemOf))]
-  if (stems.length >= 3) {
-    const [first] = stems.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+  // A film beside its own two halves is not a season.
+  const others = stems.filter((s) => s !== stemOf(longest)).map((s) => lengthOf(copyOf(episodes, s) ?? {}))
+  const isWhole = Math.abs(others.reduce((a, b) => a + b, 0) / lengthOf(longest) - 1) < 0.05
+  if (stems.length >= 3 && !isWhole) {
+    // "Behind the scenes" sorts before "Show 1": episodes are the ones with numbers.
+    const numbered = stems.filter((s) => /\d/.test(s))
+    const [first] = (numbered.length > 1 ? numbered : stems).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
     return copyOf(episodes, first) ?? longest
   }
 
-  return fullLength.find((f) => (f.name ?? '').includes('_512kb')) ?? longest
+  const small = fullLength.find((f) => (f.name ?? '').includes('_512kb'))
+  if (small) return small
+  return (H265.test(longest.name ?? '') && copyOf(fullLength, stemOf(longest))) || longest
 }
 
 /** Turn an answer from the metadata API into what the curator needs. */

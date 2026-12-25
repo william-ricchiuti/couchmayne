@@ -12,6 +12,7 @@ describe('parseDuration', () => {
     const cases: Array<[unknown, number | undefined]> = [
       [5400.4, 5400], ['5400.4', 5400], ['45:12', 2712], ['1:30:00', 5400], ['00:01:05.5', 66],
       ['90 minutes', 5400], ['1 hr 30 min', 5400], ['1h30m', 5400], ['28 min.', 1680], ['2 hours', 7200], ['30 sec', 30],
+      ['58:30 minutes', 3510], ['approx. 58:30', 3510], ['00:28:50 min', 1730],
       ['0', undefined], [0, undefined], ['', undefined], ['unknown', undefined], ['8mm', undefined], [undefined, undefined], [NaN, undefined],
     ]
     for (const [input, want] of cases) assert.equal(parseDuration(input), want, String(input))
@@ -39,6 +40,20 @@ describe('pickMp4', () => {
     ]
     assert.equal(pick('show', season.filter(([n]) => n !== 'Finale.mp4')), 'Show 1.ia.mp4')
     assert.equal(pick('show', [...season, ['ZZ Finale.mp4', 2600]].filter(([n]) => n !== 'Finale.mp4') as typeof season), 'Show 1.ia.mp4')
+  })
+
+  it('takes the whole film over its two halves', () => {
+    assert.equal(pick('x', [['whole.mp4', 5400], ['part1.mp4', 2700], ['part2.mp4', 2700]]), 'whole.mp4')
+  })
+
+  it('does not start a season on an unnumbered extra', () => {
+    assert.equal(pick('x', [['Behind the scenes.mp4', 900], ['Show S01E02.mp4', 1300], ['Show S01E01.mp4', 1300]]), 'Show S01E01.mp4')
+  })
+
+  it('leaves an H.265 upload for the copy archive.org made of it, if there is one', () => {
+    assert.equal(pick('film-x265', [['film-x265.mp4', 5400], ['film-x265.ia.mp4', 5400]]), 'film-x265.ia.mp4')
+    assert.equal(pick('x', [['Film HEVC.mp4', 5400.4], ['Film HEVC.ia.mp4', 5400]]), 'Film HEVC.ia.mp4')
+    assert.equal(pick('film-x265', [['film-x265.mp4', 5400]]), 'film-x265.mp4')
   })
 
   it('never picks a private file', () => {

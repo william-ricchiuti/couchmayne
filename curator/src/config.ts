@@ -36,7 +36,8 @@ export interface ChannelDef {
    * is an assumption about the collection being searched, not proof about any
    * one film, so it is set only where the collection itself is known for
    * public-domain material. Without it such items count as grey, and a clean
-   * channel turns them down. Items in `include` are always taken as vouched for.
+   * channel turns them down. Items in `include` are taken as vouched for too,
+   * unless they declare a licence themselves: then that counts.
    */
   trustSource?: boolean
   /** Hard cap on *video* items per channel (breaks are added on top). */
@@ -65,7 +66,8 @@ export interface CuratorConfig {
 
 // Films uploaded to archive.org's feature_films as if free to share, but which
 // are recent commercial releases or studio pictures whose copyright was
-// normally renewed. Kept off the clean film channels.
+// normally renewed, or foreign films of a kind whose US copyright came back in
+// 1996. Judged by title, studio and year, not looked up. Kept off the clean film channels.
 const notPublicDomain = [
   // Horror
   'its-alive-2009-dvdrip-xvid', // 2009 release, DVD rip

@@ -14,6 +14,12 @@ describe('readLicence', () => {
     assert.equal(readLicence(['http://www.creativecommons.org/licenses/BY-NC/2.0']), 'restricted')
   })
 
+  it('reads an address without its scheme, and several in one field', () => {
+    assert.equal(readLicence(['creativecommons.org/licenses/by-nc/3.0/']), 'restricted')
+    assert.equal(readLicence(['//creativecommons.org/licenses/by/3.0/']), 'open')
+    assert.equal(readLicence(['http://creativecommons.org/licenses/by/3.0/, http://creativecommons.org/licenses/by-nc/3.0/']), 'restricted')
+  })
+
   it('reads rights statements', () => {
     assert.equal(readLicence(['http://rightsstatements.org/vocab/InC/1.0/']), 'restricted')
     assert.equal(readLicence(['http://rightsstatements.org/vocab/InC-EDU/1.0/']), 'restricted')

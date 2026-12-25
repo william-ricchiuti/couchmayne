@@ -6,7 +6,8 @@ export type Licence = 'open' | 'restricted' | 'unknown'
 function readOne(value: string): Licence {
   let url: URL
   try {
-    url = new URL(value.trim())
+    // Some are typed without the https://.
+    url = new URL(/^https?:/i.test(value) ? value : `https://${value.replace(/^\/+/, '')}`)
   } catch {
     return 'unknown'
   }
@@ -31,7 +32,8 @@ function readOne(value: string): Licence {
 
 /** Read an item's declared licence URLs. If they disagree, the strictest counts. */
 export function readLicence(urls: readonly string[] = []): Licence {
-  const all = urls.map(readOne)
+  // One field sometimes holds several addresses.
+  const all = urls.flatMap((u) => u.trim().split(/[\s,;]+(?=https?:)/i)).map(readOne)
   if (all.includes('restricted')) return 'restricted'
   return all.includes('open') ? 'open' : 'unknown'
 }
