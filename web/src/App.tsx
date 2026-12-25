@@ -3,11 +3,12 @@ import type { Channel, ScheduleDoc } from '@couchmayne/schedule'
 import { Guide } from './components/Guide'
 import { EpgGrid } from './components/EpgGrid'
 import { Player } from './components/Player'
+import { SearchResults, moveInSearch } from './components/SearchResults'
 import { Standby } from './components/Standby'
 import { useOsd, usePictureMode } from './hooks/usePictureMode'
-import { channelIdentity } from './channels'
 import { headerClock } from './clock'
 import { surf } from './keys'
+import { findPrograms } from './lineup'
 import { watchSchedule } from './schedule-doc'
 import type { ScheduleWatcher } from './schedule-doc'
 import { useRemote } from './useRemote'
@@ -98,6 +99,9 @@ export default function App() {
   const [view, setView] = useState<'now' | 'guide'>('now')
   const [nowSec, setNowSec] = useState<number>(() => Math.floor(Date.now() / 1000))
   const searchRef = useRef<HTMLInputElement>(null)
+  /** What had focus before the search box, to go back to on Escape. */
+  const beforeSearch = useRef<HTMLElement | null>(null)
+  const focusTuned = useRef(false)
   const { mode, cycle } = usePictureMode()
   const { osd, toggle: toggleOsd } = useOsd()
 
@@ -155,19 +159,22 @@ export default function App() {
     return (q ? channelMatches : channels).filter((c) => !favOnly || favorites.has(c.id))
   }, [channels, channelMatches, q, favOnly, favorites])
 
-  const programMatches = useMemo(() => {
-    if (!q) return []
-    const out: { channel: Channel; title: string }[] = []
-    for (const c of channels) {
-      for (const item of c.items) {
-        if (item.title.toLowerCase().includes(q)) {
-          out.push({ channel: c, title: item.title })
-          if (out.length >= 15) return out
-        }
-      }
-    }
-    return out
-  }, [channels, q])
+  const programMatches = doc && q ? findPrograms(channels, doc.epoch, nowSec, q) : []
+
+  const pickResult = (id: string) => {
+    tuneTo(id)
+    setQuery('')
+    focusTuned.current = true
+  }
+
+  // The result that was picked is gone from the page, so hand focus to the
+  // channel it tuned, or to the TV if a filter hides that row.
+  useEffect(() => {
+    if (!focusTuned.current) return
+    focusTuned.current = false
+    const row = document.querySelector<HTMLElement>('.guide [aria-current="true"]')
+    ;(row ?? document.getElementById('tv'))?.focus({ preventScroll: true })
+  })
 
   const dial = useRemote({
     numbers: channels.map((c) => c.number),
@@ -185,7 +192,10 @@ export default function App() {
     onSearch: () => searchRef.current?.focus(),
     onEscape: () => {
       setQuery('')
-      searchRef.current?.blur()
+      const focused = document.activeElement
+      if (focused !== searchRef.current && !focused?.closest('.search-results')) return
+      if (beforeSearch.current?.isConnected) beforeSearch.current.focus({ preventScroll: true })
+      else (focused as HTMLElement).blur()
     },
     onEnter: () => setView('now'),
   })
@@ -239,13 +249,28 @@ export default function App() {
           <span className="brand-mark">CouchMayne</span>
           <span className="brand-sub">{channels.length} CH</span>
         </div>
-        <input
-          ref={searchRef}
-          className="search"
-          placeholder="search channels & programs…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+        <div className="search-row" role="search">
+          <input
+            ref={searchRef}
+            className="search"
+            aria-label="Search channels and programs"
+            placeholder="search channels & programs…"
+            autoComplete="off"
+            enterKeyHint="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onFocus={(e) => {
+              const from = e.relatedTarget as HTMLElement | null
+              if (!from?.closest('.search-results')) beforeSearch.current = from
+            }}
+            onKeyDown={(e) => {
+              moveInSearch(e, searchRef.current)
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+              const first = channelMatches[0] ?? programMatches[0]?.channel
+              if (first) pickResult(first.id)
+            }}
+          />
+        </div>
         <div className="spacer" />
         <div className="view-toggle">
           <button className={'vt' + (view === 'now' ? ' active' : '')} onClick={() => setView('now')}>
@@ -266,39 +291,19 @@ export default function App() {
       </header>
 
       {q !== '' && (
-        <div className="search-results">
-          {channelMatches.length > 0 && (
-            <>
-              <div className="sr-h">CHANNELS</div>
-              {channelMatches.map((c) => {
-                const id = channelIdentity(c)
-                return (
-                  <button key={c.id} className="sr-item" onClick={() => { selectChannel(c.id); setQuery('') }}>
-                    <span className="badge" style={{ background: id.color }}>{id.mono}</span>
-                    <span>{c.name}</span>
-                  </button>
-                )
-              })}
-            </>
-          )}
-          {programMatches.length > 0 && (
-            <>
-              <div className="sr-h">PROGRAMS</div>
-              {programMatches.map((m, i) => {
-                const id = channelIdentity(m.channel)
-                return (
-                  <button key={i} className="sr-item" onClick={() => { selectChannel(m.channel.id); setQuery('') }}>
-                    <span className="badge" style={{ background: id.color }}>{id.mono}</span>
-                    <span className="sr-title">{m.title}</span>
-                    <span className="sr-chan">{m.channel.name}</span>
-                  </button>
-                )
-              })}
-            </>
-          )}
-          {channelMatches.length === 0 && programMatches.length === 0 && (
-            <div className="sr-empty">no results for “{query}”</div>
-          )}
+        <div
+          className="search-results"
+          role="region"
+          aria-label="Search results"
+          onKeyDown={(e) => moveInSearch(e, searchRef.current)}
+        >
+          <SearchResults
+            query={query.trim()}
+            channels={channelMatches}
+            programs={programMatches}
+            nowSec={nowSec}
+            onPick={pickResult}
+          />
         </div>
       )}
 
@@ -318,6 +323,9 @@ export default function App() {
             onSelect={selectChannel}
             onToggleFavorite={toggleFavorite}
           />
+          <span id="tv" className="sr-only" tabIndex={-1}>
+            TV
+          </span>
           <Player
             channel={selected}
             epoch={doc.epoch}
