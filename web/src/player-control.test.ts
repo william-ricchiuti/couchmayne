@@ -241,6 +241,41 @@ describe('player control', () => {
     assert.equal(status.phase, 'trouble')
   })
 
+  it('does not blame the stream while the tab has never been looked at', async () => {
+    hide(true)
+    v.answer = null
+    const c = ch('a', film('A'))
+    await watch(c, 600)
+    assert.equal(v.loads.length, 1)
+    assert.equal(status.phase, 'loading')
+    hide(false)
+    await watch(c, 44)
+    assert.equal(v.loads.length, 1)
+    await watch(c, 5)
+    assert.equal(v.loads.length, 2)
+  })
+
+  it('still reloads a stuck programme for someone listening from another tab', async () => {
+    const c = ch('a', film('A', 200), film('B'))
+    await watch(c, 90)
+    hide(true)
+    v.answer = null
+    await watch(c, 60)
+    assert.deepEqual(v.loads.map((l) => l.url), ['A', 'B', 'B'])
+  })
+
+  it('goes by the new end when a new schedule changes the length of what is on', async () => {
+    v.length = 150
+    await watch(ch('a', film('A', 400), film('B')), 48)
+    const c = ch('a', film('A', 152), film('B'))
+    control.tune(airingAt(c, EPOCH, Math.floor(Date.now() / 1000)))
+    assert.equal(v.loads.length, 1)
+    assert.equal(status.phase, 'playing')
+    v.end()
+    await watch(c, 1)
+    assert.notEqual(status.phase, 'over')
+  })
+
   it('says the tape is over when the file is shorter than its slot', async () => {
     v.length = 130
     const c = ch('a', film('A'))

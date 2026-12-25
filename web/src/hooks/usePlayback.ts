@@ -23,11 +23,11 @@ export function usePlayback(videoRef: React.RefObject<HTMLVideoElement | null>, 
     }
   }, [videoRef])
 
-  // `airing` is a new object every clock tick; its key only changes with the programme.
-  const key = airing?.key ?? null
+  // `airing` is a new object every clock tick. Its key only changes with the
+  // programme, and its end only when a new schedule gives it another length.
   useEffect(() => {
     control.current?.tune(airing)
-  }, [key])
+  }, [airing?.key, airing?.endSec])
 
   const goLive = useCallback(() => control.current?.goLive(), [])
   const startOver = useCallback(() => control.current?.startOver(), [])

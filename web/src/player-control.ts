@@ -21,7 +21,7 @@ export interface PlayerStatus {
 }
 
 export interface PlayerControl {
-  /** Put an airing on. Call once per airing, not once per clock tick. */
+  /** Put an airing on. For the one already on, this only takes note of a new end. */
   tune(airing: Airing | null): void
   goLive(): void
   startOver(): void
@@ -58,6 +58,7 @@ export function createPlayerControl(
   let loadNo = 0
   let ready = false // length known, seeking works
   let played = false
+  let everPlayed = false
   let refused = false
   let ourPause = false // the next pause event is our doing, not the viewer's
   let tries = 0
@@ -188,10 +189,12 @@ export function createPlayerControl(
     const { phase } = status
     if (ready && !wantsLive) resumeAt = video.currentTime
     const moved = video.currentTime !== watch.position
+    // A tab opened in the background may load nothing until someone looks at it.
+    const unseen = page.hidden && !everPlayed
     const step = stepWatch(watch, {
       ms: now,
       position: video.currentTime,
-      shouldMove: !video.paused && phase !== 'trouble' && phase !== 'over' && phase !== 'blocked',
+      shouldMove: !video.paused && !unseen && phase !== 'trouble' && phase !== 'over' && phase !== 'blocked',
       limitMs: played ? STALL_LIMIT_MS : START_LIMIT_MS,
     })
     watch = step.watch
@@ -224,7 +227,7 @@ export function createPlayerControl(
     },
     playing() {
       if (!airing?.url) return
-      played = true
+      played = everPlayed = true
       setPhase('playing')
     },
     waiting() {
@@ -288,8 +291,10 @@ export function createPlayerControl(
 
   return {
     tune(next) {
-      clearTimeout(retryTimer)
+      const same = next !== null && next.key === airing?.key
       airing = next
+      if (same) return
+      clearTimeout(retryTimer)
       tries = 0
       wantsLive = true
       // A pause outlasts the end of a programme, but not a change of channel.
