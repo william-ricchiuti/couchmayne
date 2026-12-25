@@ -188,6 +188,8 @@ export async function buildSchedule(cfg: CuratorConfig, opts: BuildOptions): Pro
     if (def.search) {
       try {
         candidates = await searchIdentifiers(def.search.query, { rows: cfg.searchRows, sort: def.search.sort }, ctx.http)
+        // A search mustn't take what another channel lists by hand.
+        candidates = candidates.filter((id) => !cfg.channels.some((c) => c !== def && c.include?.includes(id)))
         log(`  ${candidates.length} candidates`)
       } catch (err) {
         problem = (err as Error).message

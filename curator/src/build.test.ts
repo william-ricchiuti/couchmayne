@@ -134,6 +134,14 @@ describe('buildSchedule', () => {
     assert.equal(doc.channels[0].items[0].licenseUrl, PD)
   })
 
+  it("doesn't let a search take what a later channel lists by hand", async () => {
+    const { fake, cfg, build } = setup(channelDef('a'), channelDef('b', { search: undefined, include: ['picked'] }))
+    fake.search = { a: ['a1', 'picked', 'a2'] }
+    const { doc } = await build(cfg)
+    assert.deepEqual(shown(doc, 'a'), ['a1', 'a2'])
+    assert.deepEqual(shown(doc, 'b'), ['picked'])
+  })
+
   it('counts an item the config calls grey as grey, whatever it declares', async () => {
     const { fake, build } = setup()
     fake.search = { a: ['x', 'y'], b: ['x', 'z'] }
