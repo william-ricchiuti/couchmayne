@@ -95,7 +95,8 @@ export function createPlayerControl(
     played = false
     refused = false
     ourPause = false
-    if (status.phase !== 'trouble') setPhase('loading')
+    // Said now, not once the length is known: phones may fetch nothing before a press.
+    if (status.phase !== 'trouble') setPhase(held ? 'paused' : 'loading')
     video.src = airing.url
     video.load()
     watch = startWatch(0, Date.now())
@@ -160,19 +161,25 @@ export function createPlayerControl(
   }
 
   function startOver() {
-    if (!ready) return
+    if (!airing?.url) return
     held = false
     wantsLive = false
     resumeAt = 0
-    playFrom(0)
+    if (ready) playFrom(0)
+    else {
+      setPhase('loading')
+      play()
+    }
   }
 
   /** Back from another tab or from sleep. */
   function catchUp() {
-    if (!airing || !ready || held || !wantsLive || page.hidden) return
+    if (!airing || !ready || held || page.hidden) return
     if (status.phase === 'blocked' || status.phase === 'trouble' || status.phase === 'over') return
     if (Date.now() / 1000 >= airing.endSec) return // the next programme is about to be put on
-    if ((video.paused && !video.ended) || isOffLive(drift())) goLive()
+    const stopped = video.paused && !video.ended
+    if (wantsLive && (stopped || isOffLive(drift()))) goLive()
+    else if (stopped) play() // the browser stopped it, so carry on from their own spot
   }
 
   function check() {
@@ -221,12 +228,14 @@ export function createPlayerControl(
       setPhase('playing')
     },
     waiting() {
-      if (status.phase === 'playing') setPhase('buffering')
+      // Also after a pause so long that the browser has nothing left to play.
+      if (status.phase === 'playing' || (status.phase === 'paused' && !held)) setPhase('buffering')
     },
     play() {
       held = false
       if (!ready) {
-        if (status.phase === 'paused') setPhase('loading')
+        refused = false
+        if (status.phase === 'paused' || status.phase === 'blocked') setPhase('loading')
         return
       }
       // Started from the video's own controls while the TV was "off".
@@ -291,7 +300,7 @@ export function createPlayerControl(
         setPhase('idle')
         return
       }
-      setPhase('loading')
+      setPhase(held ? 'paused' : 'loading')
       load()
     },
     goLive,

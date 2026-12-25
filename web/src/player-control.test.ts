@@ -201,6 +201,27 @@ describe('player control', () => {
     atLive()
   })
 
+  it('gives a file its full number of tries again after a reconnect', async () => {
+    v.answer = 'dead'
+    const c = ch('a', film('A', 1e6))
+    await watch(c, 600)
+    assert.equal(v.loads.length, 4)
+    network.dispatchEvent(new Event('online'))
+    await watch(c, 600)
+    assert.equal(v.loads.length, 8)
+  })
+
+  it('gives a file its full number of tries again after a good minute', async () => {
+    const c = ch('a', film('A', 1e6))
+    for (let i = 0; i < 6; i++) {
+      await watch(c, 70)
+      v.dispatchEvent(new Event('error'))
+      assert.equal(status.phase, 'trouble')
+      await watch(c, 6)
+      assert.equal(status.phase, 'playing')
+    }
+  })
+
   it('shows buffering in a stall, then reloads at the live spot', async () => {
     const c = ch('a', film('A'))
     await watch(c, 10)
@@ -339,6 +360,70 @@ describe('player control', () => {
     assert.deepEqual([v.paused, status.phase], [false, 'playing'])
   })
 
+  // Phones may fetch nothing, not even the length, until someone presses play.
+  for (const press of ['goLive', 'startOver'] as const) {
+    it(`says paused when nothing is fetched while paused, and ${press} still works`, async () => {
+      const c = ch('a', film('A', 200), film('B'))
+      await watch(c, 5)
+      v.pause()
+      v.answer = null
+      await watch(c, 200)
+      assert.equal(v.loads.at(-1)?.url, 'B')
+      assert.deepEqual(status, { phase: 'paused', badge: 'behind' })
+      control[press]()
+      assert.deepEqual([v.paused, status.phase], [false, 'loading'])
+      v.duration = 3600
+      v.dispatchEvent(new Event('loadedmetadata'))
+      v.emit('playing')
+      await watch(c, 2)
+      assert.deepEqual(status, { phase: 'playing', badge: press === 'goLive' ? 'live' : 'behind' })
+    })
+  }
+
+  it('drops the power button when the video is started by its own controls before it has loaded', async () => {
+    v.refuse = true
+    v.answer = null
+    const c = ch('a', film('A'))
+    await watch(c, 5)
+    assert.equal(status.phase, 'blocked')
+    v.refuse = false
+    v.play().catch(() => {})
+    await watch(c, 1)
+    assert.equal(status.phase, 'loading')
+    v.duration = 3600
+    v.dispatchEvent(new Event('loadedmetadata'))
+    assert.equal(status.phase, 'loading')
+  })
+
+  it('says buffering, not paused, when there is nothing left to play after a long pause', async () => {
+    const c = ch('a', film('A'))
+    await watch(c, 5)
+    v.pause()
+    v.dispatchEvent(new Event('waiting'))
+    await watch(c, 5)
+    assert.equal(status.phase, 'paused')
+    v.frozen = true
+    v.duration = NaN // so that the fake doesn't claim to be playing
+    v.play().catch(() => {})
+    v.emit('waiting')
+    await watch(c, 1)
+    assert.equal(status.phase, 'buffering')
+  })
+
+  it('carries on from their own spot when the browser paused a hidden tab', async () => {
+    const c = ch('a', film('A'))
+    await watch(c, 50)
+    control.startOver()
+    await watch(c, 10)
+    hide(true)
+    v.pause()
+    await watch(c, 60)
+    hide(false)
+    await watch(c, 5)
+    assert.deepEqual([v.paused, status.phase, status.badge], [false, 'playing', 'behind'])
+    assert.ok(Math.abs(v.currentTime - 15) < 1)
+  })
+
   it('returns to live when the browser itself paused a hidden tab', async () => {
     const c = ch('a', film('A'))
     await watch(c, 10)
@@ -375,6 +460,14 @@ describe('player control', () => {
   })
 
   it('leaves nothing running once destroyed', async () => {
+    const started = mock.method(globalThis, 'setInterval')
+    const stopped = mock.method(globalThis, 'clearInterval')
+    const other = createPlayerControl(v as unknown as HTMLVideoElement, { page, network }, () => {})
+    other.destroy()
+    started.mock.restore()
+    stopped.mock.restore()
+    assert.equal(started.mock.callCount(), 1)
+    assert.ok(stopped.mock.calls.some((c) => c.arguments[0] === started.mock.calls[0].result))
     v.answer = 'dead'
     await watch(ch('a', film('A')), 1)
     control.destroy()
