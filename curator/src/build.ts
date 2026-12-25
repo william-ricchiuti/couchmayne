@@ -2,8 +2,8 @@ import { reanchor, type Channel, type ScheduleDoc, type ScheduleItem } from '@co
 import type { ChannelDef, CuratorConfig } from './config.js'
 import { resolveItem, searchIdentifiers, type ResolvedItem } from './archive.js'
 import { ItemCache } from './cache.js'
-import { defaultHttp, type Http } from './http.js'
-import { bannedFor, judge, programmesOf, withBreaks } from './programme.js'
+import { defaultHttp, looksDown, type Http } from './http.js'
+import { UNCLEAR_RIGHTS, bannedFor, judge, programmesOf, withBreaks } from './programme.js'
 
 /**
  * Decide, purely, which identifiers a channel should try to resolve and in
@@ -42,6 +42,8 @@ export interface BuildOptions {
   useCache: boolean
   /** Rebuild only these channel ids and leave the rest alone (empty = all). */
   onlyChannels: string[]
+  /** Accept a rebuild that loses more than half of a channel, though never all of it. */
+  allowShrink?: boolean
   /** Start every channel afresh from this epoch; otherwise nobody's programme moves. */
   epoch?: number
   /** The schedule being replaced. */
@@ -53,8 +55,11 @@ export interface BuildOptions {
 
 export interface BuildResult {
   doc: ScheduleDoc
-  /** Channels that kept their previous line-up (or got none), and why. */
-  kept: Array<{ id: string; reason: string }>
+  /**
+   * Channels that kept their previous line-up (or got none), and why. `found`
+   * is set when the search worked but turned up too little.
+   */
+  kept: Array<{ id: string; reason: string; found?: number }>
   /** Set when archive.org was failing too often for the result to be worth saving. */
   refused?: string
 }
@@ -83,14 +88,12 @@ async function lookUp(ctx: ResolveContext, identifier: string): Promise<Resolved
   }
 }
 
-// With this many lookups failed, and at least half of all, archive.org is down:
-// asking about the rest would only take hours to reach the same answer.
-const GIVE_UP_AFTER = 12
-
 interface Attempt {
   items: ScheduleItem[]
   lookups: number
   failures: number
+  /** Turned down only because a clean channel can't show them. */
+  unclear: number
 }
 
 /** Resolve a channel's plan in order, a few at a time, until it is full. */
@@ -101,14 +104,14 @@ async function gather(
   maxItems: number,
   previous: ReadonlyMap<string, ScheduleItem>,
 ): Promise<Attempt> {
-  const result: Attempt = { items: [], lookups: 0, failures: 0 }
+  const result: Attempt = { items: [], lookups: 0, failures: 0, unclear: 0 }
   const included = new Set(def.include ?? [])
   const step = Math.max(1, ctx.cfg.concurrency)
 
   for (let at = 0; at < plan.length; at += step) {
     const batch = plan.slice(at, at + step)
     if (result.items.length >= maxItems && !included.has(batch[0])) break
-    if (result.failures >= GIVE_UP_AFTER && result.failures * 2 >= result.lookups) break
+    if (looksDown(result.failures, result.lookups)) break
     const resolved = await Promise.all(batch.map((id) => lookUp(ctx, id)))
 
     batch.forEach((id, i) => {
@@ -121,7 +124,10 @@ async function gather(
       // Couldn't ask about it, but it was on air before: leave it on.
       const item = verdict ? ('item' in verdict ? verdict.item : undefined) : previous.get(id)
       if (!item) {
-        if (verdict && 'rejected' in verdict) ctx.log(`  -     ${id}: ${verdict.rejected}`)
+        if (verdict && 'rejected' in verdict) {
+          if (verdict.rejected === UNCLEAR_RIGHTS) result.unclear++
+          ctx.log(`  -     ${id}: ${verdict.rejected}`)
+        }
         return
       }
       result.items.push(item)
@@ -178,10 +184,10 @@ export async function buildSchedule(cfg: CuratorConfig, opts: BuildOptions): Pro
 
     let candidates: string[] = []
     let problem: string | undefined
+    let tooFew: number | undefined
     if (def.search) {
       try {
-        const found = await searchIdentifiers(def.search.query, { rows: cfg.searchRows, sort: def.search.sort }, ctx.http)
-        candidates = found.map((r) => r.identifier)
+        candidates = await searchIdentifiers(def.search.query, { rows: cfg.searchRows, sort: def.search.sort }, ctx.http)
         log(`  ${candidates.length} candidates`)
       } catch (err) {
         problem = (err as Error).message
@@ -196,14 +202,16 @@ export async function buildSchedule(cfg: CuratorConfig, opts: BuildOptions): Pro
       if (attempt.failures * 2 >= attempt.lookups && attempt.failures > 0) {
         problem = `${attempt.failures} of ${attempt.lookups} lookups failed`
         outages++
-      } else if (attempt.items.length === 0 || attempt.items.length * 2 < fallback.length) {
-        problem = `only ${attempt.items.length} programmes found, had ${fallback.length}`
+      } else if (attempt.items.length === 0 || (!opts.allowShrink && attempt.items.length * 2 < fallback.length)) {
+        tooFew = attempt.items.length
+        problem = `found ${tooFew} programs, had ${fallback.length}`
+        if (attempt.unclear > 0) problem += ` (${attempt.unclear} turned down: ${UNCLEAR_RIGHTS})`
       } else {
         programmes = attempt.items
       }
     }
     if (problem) {
-      kept.push({ id: def.id, reason: problem })
+      kept.push({ id: def.id, reason: problem, found: tooFew })
       log(`  ! ${problem}; keeping the previous line-up (${fallback.length})`)
       if (programmes.length === 0) continue
     }

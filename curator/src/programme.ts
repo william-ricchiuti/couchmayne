@@ -6,6 +6,9 @@ import { readLicence, tierFor } from './licence.js'
 // The rules for what may go on a channel, shared by the curator and the
 // dead-link monitor so both make the same choice.
 
+/** Why a clean channel turns down something that would do for a grey one. */
+export const UNCLEAR_RIGHTS = 'no license that says anyone may show it'
+
 export type Verdict = { item: ScheduleItem } | { rejected: string }
 
 function toScheduleItem(r: ResolvedItem, tier: Tier): ScheduleItem {
@@ -39,7 +42,7 @@ export function judge(
 
   const trusted = def.trustSource === true || (def.include?.includes(r.identifier) ?? false)
   const tier = tierFor(readLicence(r.licenseUrls), def.tier, trusted)
-  if (def.tier === 'clean' && tier === 'grey') return { rejected: 'rights unclear, and this is a clean channel' }
+  if (def.tier === 'clean' && tier === 'grey') return { rejected: UNCLEAR_RIGHTS }
   return { item: toScheduleItem(r, tier) }
 }
 

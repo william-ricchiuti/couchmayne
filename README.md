@@ -74,8 +74,13 @@ npm run monitor -- --fix            # ...and replace them
 ```
 
 `curate` keeps a channel's old line-up when archive.org can't be reached or a
-rebuild would lose more than half of it. Exit codes, for running these on a
-timer:
+rebuild would lose more than half of it, and says at the end what to do about
+it. A clean channel turns down anything without a license that lets anyone show
+it, unless its collection is trusted or the video was picked by hand, so some
+clean channels may be kept every time. To take a shorter line-up anyway, add
+`--allow-shrink` to `--only`.
+
+Exit codes, for running these on a timer:
 
 | Code | `curate` | `monitor` |
 |---|---|---|

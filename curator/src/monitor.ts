@@ -2,11 +2,13 @@ import { reanchor, type Channel, type ScheduleDoc, type ScheduleItem } from '@co
 import { resolveItem, searchIdentifiers } from './archive.js'
 import { config, type ChannelDef, type CuratorConfig } from './config.js'
 import { isEntryPoint } from './entry.js'
-import { defaultHttp, discard, fetchWithRetry, type Http } from './http.js'
+import { defaultHttp, discard, fetchWithRetry, looksDown, type Http } from './http.js'
 import { ROKU_DATA, WEB_DATA, fromCaller, readSchedule, writeSchedule } from './output.js'
 import { bannedFor, judge, programmesOf, withBreaks } from './programme.js'
 
 const HELP = `Usage: npm run monitor -- [options]
+Lists the dead programs (x) and the ones that didn't answer (?).
+
   -i, --in <path>      channels.json to check (default: web/public/data/channels.json,
                        which also updates the Roku copy when fixing)
   --fix                replace dead programs from the channel's search; on
@@ -82,8 +84,7 @@ async function* replacements(ctx: FixContext, channel: Channel, def: ChannelDef 
   const { cfg, http, log, spent } = ctx
   let found: string[]
   try {
-    const results = await searchIdentifiers(channel.sourceQuery as string, { rows: 100, sort: channel.sourceSort }, http)
-    found = results.map((r) => r.identifier)
+    found = await searchIdentifiers(channel.sourceQuery as string, { rows: 100, sort: channel.sourceSort }, http)
   } catch (err) {
     log(`  ! ${channel.name}: ${(err as Error).message}`)
     return
@@ -125,7 +126,7 @@ async function repair(
       if (replacement) ctx.log(`  ~ ${channel.name}: ${item.title} -> ${(replacement as ScheduleItem).title}`)
       else if (dead.has(item.id)) {
         left++
-        ctx.log(`  ! ${channel.name}: no replacement for ${item.title}`)
+        ctx.log(`  ! ${channel.name}: no replacement for ${item.title} (${item.id})`)
       }
     }
     programmes = next
@@ -188,26 +189,22 @@ export async function main(argv: string[], deps: MonitorDeps = {}): Promise<numb
     programmesOf(channel).filter((item) => item.mp4Url ?? item.hlsUrl).map((item) => ({ channel, item })),
   )
   log(`Probing ${probes.length} programs (concurrency ${args.concurrency})...`)
-  const tooManyUnknown = () => unknown > probes.length * UNKNOWN_SHARE
+  const dead = new Set<string>()
   let unknown = 0
-  const results = await mapPool(probes, args.concurrency, async (p) => {
+  let asked = 0
+  const tooManyUnknown = () => unknown > probes.length * UNKNOWN_SHARE || looksDown(unknown, asked)
+  const results = await mapPool(probes, args.concurrency, async ({ channel, item }) => {
     // Already hopeless: retrying every one of the rest could take hours.
     if (tooManyUnknown()) return undefined
-    const result = await probe(p.item, http)
+    const result = await probe(item, http)
+    asked++
+    if (result === 'dead') dead.add(item.id)
     if (result === 'unknown') unknown++
+    if (result !== 'alive') log(`  ${result === 'dead' ? 'x' : '?'} ${channel.name}: ${item.title} (${item.id})`)
+    if (asked % 100 === 0) log(`  ${asked} of ${probes.length}`)
     return result
   })
 
-  const dead = new Set<string>()
-  results.forEach((status, i) => {
-    const { channel, item } = probes[i]
-    if (status === 'dead') {
-      dead.add(item.id)
-      log(`  x ${channel.name}: ${item.title}`)
-    } else if (status === 'unknown') {
-      log(`  ? ${channel.name}: ${item.title}`)
-    }
-  })
   const skipped = results.filter((r) => r === undefined).length
   const alive = results.filter((r) => r === 'alive').length
   log(`\n${alive} alive, ${unknown} unknown, ${dead.size} dead${skipped > 0 ? `, ${skipped} not tried` : ''}`)
@@ -246,6 +243,9 @@ export async function main(argv: string[], deps: MonitorDeps = {}): Promise<numb
   const next: ScheduleDoc = { ...doc, generatedAt: new Date(now()).toISOString(), channels }
   for (const path of writeSchedule(next, input, paths)) log(`Wrote ${path}`)
   log(`${dead.size - left} of ${dead.size} dead programs dealt with`)
+  if (left > 0) {
+    log('To take the rest off, add their ids to `exclude` in curator/src/config.ts and rebuild their channels.')
+  }
   return left > 0 ? 1 : 0
 }
 

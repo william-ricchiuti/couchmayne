@@ -29,7 +29,7 @@ export function serializeSchedule(doc: ScheduleDoc): string {
   return `${JSON.stringify(head).slice(0, -1)},"channels":[\n${lines.join(',\n')}\n]}\n`
 }
 
-/** npm runs these from curator/, but a path typed by hand is meant from the folder npm was called in: the top one. */
+/** npm runs these from the top folder, but a path typed by hand is meant from wherever npm was called. */
 export const fromCaller = (path: string) => resolve(process.env.INIT_CWD ?? '.', path)
 
 /**

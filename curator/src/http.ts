@@ -36,6 +36,12 @@ function retryAfterMs(res: Response): number | undefined {
   return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now())
 }
 
+/**
+ * Whether archive.org looks down, going by what was asked so far. Asking about
+ * the rest would only take hours to reach the same answer.
+ */
+export const looksDown = (failed: number, asked: number): boolean => failed >= 12 && failed * 2 >= asked
+
 /** Let go of a response whose body nobody will read, so its connection is freed. */
 export async function discard(res: Response): Promise<void> {
   await res.body?.cancel().catch(() => {})
@@ -59,7 +65,7 @@ export async function fetchWithRetry(
       wait = retryAfterMs(res) ?? wait
       await discard(res)
     } catch (err) {
-      if (last) throw err
+      if (last) throw new Error(`no answer from ${new URL(url).host} (${(err as Error).message})`, { cause: err })
     }
     await http.sleep(Math.min(wait, http.maxDelayMs))
   }

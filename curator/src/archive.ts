@@ -20,29 +20,42 @@ export interface ResolvedItem {
   unavailable?: 'missing' | 'dark' | 'restricted'
 }
 
-export async function searchIdentifiers(
+export interface SearchHit {
+  identifier: string
+  title?: unknown
+  year?: unknown
+  downloads?: number
+}
+
+/** The first `rows` hits of a search, in its order, and how many there are in all. */
+export async function search(
   query: string,
-  opts: { rows?: number; sort?: string } = {},
+  opts: { rows?: number; sort?: string; fields?: Array<keyof SearchHit> } = {},
   http: Http = defaultHttp,
-): Promise<{ identifier: string; title?: string }[]> {
+): Promise<{ hits: SearchHit[]; total?: number }> {
   const params = new URLSearchParams()
   params.set('q', query)
   params.set('output', 'json')
   params.set('rows', String(opts.rows ?? 100))
   if (opts.sort) params.set('sort', opts.sort)
-  for (const field of ['identifier', 'title', 'mediatype']) {
-    params.append('fl[]', field)
-  }
+  for (const field of ['identifier', ...(opts.fields ?? [])]) params.append('fl[]', field)
 
   const data = (await fetchJson(`${ADVANCED_SEARCH}?${params.toString()}`, 'search', http)) as {
-    response?: { docs?: Array<{ identifier?: string; title?: string }> }
+    response?: { numFound?: number; docs?: Array<Partial<SearchHit>> }
   } | null
   // A broken search answers 200 with an error message and no list.
   const docs = data?.response?.docs
   if (!Array.isArray(docs)) throw new Error('search failed: no result list in the answer')
-  return docs
-    .filter((d) => typeof d.identifier === 'string' && d.identifier.length > 0)
-    .map((d) => ({ identifier: d.identifier as string, title: d.title }))
+  const hits = docs.filter((d): d is SearchHit => typeof d.identifier === 'string' && d.identifier.length > 0)
+  return { hits, total: data?.response?.numFound }
+}
+
+export async function searchIdentifiers(
+  query: string,
+  opts: { rows?: number; sort?: string } = {},
+  http: Http = defaultHttp,
+): Promise<string[]> {
+  return (await search(query, opts, http)).hits.map((h) => h.identifier)
 }
 
 export interface ArchiveFile {

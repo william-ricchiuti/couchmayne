@@ -29,6 +29,7 @@ describe('parseArgs', () => {
     assert.throws(() => parseArgs(['--only', ',']), /at least one/)
     assert.throws(() => parseArgs(['--onyl', 'a']), /Unknown option/)
     assert.throws(() => parseArgs(['--only', 'a', '--epoch', '1700000000']), /cannot be combined/)
+    assert.throws(() => parseArgs(['--allow-shrink']), /needs --only/)
     assert.equal(parseArgs(['--epoch', '1700000000']).epoch, 1700000000)
   })
 })
@@ -37,9 +38,9 @@ describe('run as a command', () => {
   it('works through a symlinked checkout', () => {
     const link = join(tempDir(), 'src')
     symlinkSync(import.meta.dirname, link)
-    for (const script of ['index.ts', 'monitor.ts']) {
+    for (const script of ['index.ts', 'monitor.ts', 'candidates.ts']) {
       const { status, stderr } = spawnSync(process.execPath, ['--import', 'tsx', join(link, script), '--nope'], { encoding: 'utf8' })
-      assert.match(stderr, /Unknown option: --nope/, script)
+      assert.match(stderr, /^Unknown option:? '?--nope/, script)
       assert.notEqual(status, 0)
     }
   })
@@ -98,7 +99,20 @@ describe('curate', () => {
     await run()
     fake.search.a = ['a1']
     assert.equal(await run(), 2)
-    assert.ok(lines.some((l) => /a: only 1 programmes found, had 3/.test(l)))
+    assert.ok(lines.some((l) => /a: found 1 programs, had 3/.test(l)))
+  })
+
+  it('says how to take a shorter line-up, and does so when told', async () => {
+    const { paths, fake, lines, run, read } = setup()
+    await run()
+    fake.search = { a: ['a1'], b: [] }
+    assert.equal(await run(), 2)
+    // Not b: nothing was found for it, so there is nothing to take.
+    const command = lines.at(-1)?.trim()
+    assert.equal(command, 'npm run curate -- --allow-shrink --only a')
+    assert.equal(await run('--allow-shrink', '--only', 'a,b'), 2)
+    assert.deepEqual(read(paths.web).channels.map((c) => c.items.length), [1, 3])
+    assert.equal(await run('--only', 'a'), 0)
   })
 
   it('stops rather than overwrite a file it cannot read', async () => {
