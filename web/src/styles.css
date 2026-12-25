@@ -1,14 +1,12 @@
 @font-face {
   font-family: 'Pixel';
-  src: url('/fonts/PixelifySans-Medium.ttf') format('truetype');
+  src: url('/fonts/PixelifySans-Medium.woff2') format('woff2');
+  font-display: swap;
 }
 @font-face {
   font-family: 'Mono';
-  src: url('/fonts/GeistMono-Regular.ttf') format('truetype');
-}
-@font-face {
-  font-family: 'MonoB';
-  src: url('/fonts/GeistMono-Bold.ttf') format('truetype');
+  src: url('/fonts/GeistMono-Regular.woff2') format('woff2');
+  font-display: swap;
 }
 
 :root {
