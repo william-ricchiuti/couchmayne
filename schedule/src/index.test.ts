@@ -230,6 +230,13 @@ describe('reanchor', () => {
     assert.equal(reanchor(channel('c', []), old.items, EPOCH, NOW), NOW)
     assert.ok(Number.isInteger(reanchor(old, old.items.slice(1), EPOCH, NOW + 0.7)))
   })
+
+  it('does not slip back into the programme before when lengths have fractions', () => {
+    const [, b, , d] = old.items
+    const { np } = after([item('c-0', 30.4), b, item('new', 900), d])
+    assert.equal(np.item.id, 'new')
+    assert.ok(np.offsetSec < 1)
+  })
 })
 
 describe('isScheduleDoc', () => {

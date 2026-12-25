@@ -249,7 +249,8 @@ export function reanchor(
 
   // Leave the epoch alone when it already gives the right answer.
   if (loopOffsetSec(oldEpoch, newLoop, now) === position % newLoop) return oldEpoch
-  return Math.round(now - position)
+  // Rounded down, so a line-up with fractions can't slip back into the item before.
+  return Math.floor(now - position)
 }
 
 /** Where in `newItems` to pick up, given what was playing in `oldItems`. */
