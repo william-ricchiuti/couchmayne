@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Channel } from '@couchmayne/schedule'
+import { useEffect, useRef, useState } from 'react'
+import type { Channel, ScheduleItem } from '@couchmayne/schedule'
 import { nowPlaying } from '@couchmayne/schedule'
-import type { PictureMode } from '../hooks/usePictureMode'
+import { PICTURE_NAMES, type PictureMode } from '../hooks/usePictureMode'
+import { useInfoBar } from '../hooks/useInfoBar'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useNoise, useStaticBurst } from '../effects/useFx'
 import { useTunerSound } from '../effects/useTunerSound'
 import { channelIdentity } from '../channels'
+import { Osd } from './Osd'
 
 interface PlayerProps {
   channel: Channel | null
@@ -28,6 +30,28 @@ function formatRemaining(sec: number): string {
   return `${m}:${String(ss).padStart(2, '0')}`
 }
 
+/** Credit for the uploader: some of these are CC BY, and people want to find the tape. */
+function SourceLink({ item }: { item: ScheduleItem & { creator?: string; licenseUrl?: string } }) {
+  return (
+    <>
+      <a
+        className="ib-source"
+        href={`https://archive.org/details/${encodeURIComponent(item.id)}`}
+        target="_blank"
+        rel="noopener"
+        title="Open this tape's page on archive.org"
+      >
+        source: archive.org{item.creator ? ` · ${item.creator}` : ''}
+      </a>
+      {item.licenseUrl && /^https?:/.test(item.licenseUrl) && (
+        <a className="ib-source" href={item.licenseUrl} target="_blank" rel="license noopener">
+          license
+        </a>
+      )}
+    </>
+  )
+}
+
 export function Player({
   channel,
   epoch,
@@ -46,28 +70,7 @@ export function Player({
   const { clickOn, toggleClick } = useTunerSound(channel?.id ?? null, videoRef)
   const calm = useReducedMotion()
   const [status, setStatus] = useState<'loading' | 'playing' | 'idle'>('idle')
-  const [infoVisible, setInfoVisible] = useState(true)
-  const hideTimer = useRef<number | undefined>(undefined)
-
-  const showInfo = useCallback(() => {
-    setInfoVisible(true)
-    window.clearTimeout(hideTimer.current)
-    hideTimer.current = window.setTimeout(() => setInfoVisible(false), 4000)
-  }, [])
-
-  useEffect(() => {
-    showInfo()
-    return () => window.clearTimeout(hideTimer.current)
-  }, [channel?.id, showInfo])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-      if (e.key === 'i' || e.key === 'I') setInfoVisible((v) => !v)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  const { visible: infoVisible, show: showInfo } = useInfoBar(channel?.id ?? null)
 
   const np = channel ? nowPlaying(channel, epoch, nowSec) : null
   const crt = mode === 'crt' || mode === 'crt-vhs'
@@ -155,7 +158,7 @@ export function Player({
 
   return (
     <section className={playerClass}>
-      <div className="screen" onMouseMove={showInfo}>
+      <div className="screen" onPointerMove={showInfo} onPointerDown={showInfo} onFocus={showInfo}>
         {np?.item.kind === 'break' ? (
           <div className="break-card">
             <div className="break-label">SHORT BREAK</div>
@@ -177,16 +180,7 @@ export function Player({
         <div className="fx flicker" aria-hidden />
         <canvas ref={noiseRef} className="fx noise" width={640} height={360} aria-hidden />
         <canvas ref={staticRef} className="fx static" width={640} height={360} aria-hidden />
-        {osd && (
-          <div className="osd">
-            <div className="osd-rec">
-              <span className="rec-dot">●</span> REC {new Date(nowSec * 1000).toLocaleTimeString([], { hour12: false })}
-            </div>
-            <div className="osd-play">
-              PLAY ▶ <span className="osd-sp">SP</span>
-            </div>
-          </div>
-        )}
+        {osd && <Osd nowSec={nowSec} paused={false} />}
 
         <div className="live">
           <i /> LIVE
@@ -223,7 +217,7 @@ export function Player({
 
       <div className="ctrl">
         {onToggleFavorite && (
-          <button className="fav-btn" onClick={onToggleFavorite}>
+          <button className="fav-btn" onClick={onToggleFavorite} aria-pressed={isFavorite}>
             {isFavorite ? '★' : '☆'} favorite
           </button>
         )}
@@ -232,15 +226,16 @@ export function Player({
             ↺ start over
           </button>
         )}
-        <button className="fx-btn" onClick={onCycleMode} title="Cycle picture mode">
-          picture: {mode}
+        <button className="fx-btn" onClick={onCycleMode} title="Change the picture">
+          picture: {PICTURE_NAMES[mode]}
         </button>
-        <button className="fx-btn" onClick={onToggleOsd} title="Toggle VCR on-screen display">
-          osd: {osd ? 'on' : 'off'}
+        <button className="fx-btn" onClick={onToggleOsd} aria-pressed={osd}>
+          VCR display: {osd ? 'on' : 'off'}
         </button>
         <button className="fx-btn" onClick={toggleClick} aria-pressed={clickOn}>
           tuner click: {clickOn ? 'on' : 'off'}
         </button>
+        {np?.item.mp4Url && <SourceLink item={np.item} />}
         {status === 'loading' && <span className="ctrl-note">buffering…</span>}
       </div>
     </section>

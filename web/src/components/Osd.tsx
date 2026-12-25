@@ -1,16 +1,15 @@
 interface OsdProps {
   nowSec: number
+  paused: boolean
 }
 
-export function Osd({ nowSec }: OsdProps) {
-  const time = new Date(nowSec * 1000).toLocaleTimeString([], { hour12: false })
+/** The VCR's on-screen display. */
+export function Osd({ nowSec, paused }: OsdProps) {
   return (
-    <div className="osd">
-      <div className="osd-rec">
-        <span className="rec-dot">●</span> REC {time}
-      </div>
+    <div className="osd" aria-hidden>
+      <div className="osd-rec">{new Date(nowSec * 1000).toLocaleTimeString([], { hour12: false })}</div>
       <div className="osd-play">
-        PLAY ▶ <span className="osd-sp">SP</span>
+        {paused ? 'PAUSE ❚❚' : 'PLAY ▶'} <span className="osd-sp">SP</span>
       </div>
     </div>
   )

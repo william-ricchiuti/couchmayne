@@ -2,6 +2,13 @@ import { useCallback, useState } from 'react'
 
 export type PictureMode = 'off' | 'crt' | 'vhs' | 'crt-vhs'
 
+export const PICTURE_NAMES: Record<PictureMode, string> = {
+  off: 'Clean',
+  crt: 'CRT',
+  vhs: 'VHS',
+  'crt-vhs': 'CRT + VHS',
+}
+
 const PICTURE_KEY = 'couchmayne-picture'
 const MODES: PictureMode[] = ['off', 'crt', 'vhs', 'crt-vhs']
 
