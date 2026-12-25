@@ -129,10 +129,10 @@ export const config: CuratorConfig = {
   requestDelayMs: 100,
   concurrency: 6,
   exclude: [
-    'ReneFielding', // attacks a named private person
-    'christmas-eves-d.-d.-teoli-jr.-a.-c.', // stag film tagged "Christmas"
-    'CherryKnight', // vintage erotica, filed under Prelinger
-    'stripper_variety_girls', // striptease reel, filed under Prelinger
+    'ReneFielding', // not an exercise video
+    'christmas-eves-d.-d.-teoli-jr.-a.-c.', // adult
+    'CherryKnight', // adult
+    'stripper_variety_girls', // adult
   ],
   channels: [
     // ---- Tentpoles ----
