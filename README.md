@@ -15,6 +15,8 @@ a real Roku yet (see [roku/README.md](roku/README.md)).
 You need Node 22.18 or newer.
 
 ```bash
+git clone https://github.com/william-ricchiuti/couchmayne.git
+cd couchmayne
 npm install
 npm run dev          # then open http://localhost:5173
 ```
@@ -98,7 +100,9 @@ Roku app shows only clean channels unless you change a setting in the code.
 **Is something of yours on here?** Open an
 [issue](https://github.com/william-ricchiuti/couchmayne/issues) with the channel
 and program name to ask for it to come off. (To take something off for good, add
-its archive.org id to `exclude` in `curator/src/config.ts`.)
+its archive.org id to `exclude` in `curator/src/config.ts`, then rebuild its
+channel with `npm run curate -- --only <channel>`. The id alone changes nothing
+until then.)
 
 CouchMayne isn't affiliated with the Internet Archive, or with any network,
 studio or show named in the guide.
