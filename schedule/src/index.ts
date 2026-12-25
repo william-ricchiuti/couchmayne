@@ -25,7 +25,6 @@ export interface ScheduleItem {
   /** Direct HLS playlist URL, when available. */
   hlsUrl?: string
   posterUrl?: string
-  description?: string
   tier: Tier
   /** Original year, when known (from archive.org metadata). */
   year?: number
@@ -33,8 +32,10 @@ export interface ScheduleItem {
   decade?: string
   /** Subject/tags from archive.org metadata. */
   tags?: string[]
-  /** Raw archive.org date string. */
-  date?: string
+  /** Licence or rights-statement URL the uploader declared, when there is one. */
+  licenseUrl?: string
+  /** Who made it, as credited on archive.org. */
+  creator?: string
 }
 
 export interface Channel {
@@ -44,6 +45,12 @@ export interface Channel {
   number: number
   tier: Tier
   description?: string
+  /**
+   * This channel's own anchor (unix seconds). When present it is used instead
+   * of the document's epoch, so one channel can change its line-up without
+   * its viewers being thrown to a different programme. See `reanchor`.
+   */
+  epoch?: number
   items: ScheduleItem[]
   /** archive.org search query used to source this channel (for re-curation). */
   sourceQuery?: string
@@ -54,7 +61,7 @@ export interface Channel {
 export interface ScheduleDoc {
   schema: 1
   generatedAt: string
-  /** Unix-seconds anchor shared by every channel. */
+  /** Unix-seconds anchor for every channel that doesn't carry its own. */
   epoch: number
   channels: Channel[]
 }
@@ -87,8 +94,16 @@ export function loopOffsetSec(epoch: number, loopLength: number, nowSec: number)
   return ((delta % loopLength) + loopLength) % loopLength
 }
 
-/** Resolve what is playing on `channel` at `nowSec`. */
-export function nowPlaying(channel: Channel, epoch: number, nowSec: number): NowPlaying {
+/** The anchor in force for a channel: its own if it has one, else the document's. */
+export function channelEpoch(channel: Channel, docEpoch: number): number {
+  return channel.epoch ?? docEpoch
+}
+
+/**
+ * Resolve what is playing on `channel` at `nowSec`. Pass the document's epoch;
+ * a channel's own epoch wins over it.
+ */
+export function nowPlaying(channel: Channel, docEpoch: number, nowSec: number): NowPlaying {
   const loop = loopLengthSec(channel)
 
   if (loop <= 0 || channel.items.length === 0) {
@@ -110,7 +125,7 @@ export function nowPlaying(channel: Channel, epoch: number, nowSec: number): Now
     }
   }
 
-  const offset = loopOffsetSec(epoch, loop, nowSec)
+  const offset = loopOffsetSec(channelEpoch(channel, docEpoch), loop, nowSec)
   let acc = 0
   for (let i = 0; i < channel.items.length; i++) {
     const item = channel.items[i]
@@ -143,7 +158,10 @@ export function nowPlaying(channel: Channel, epoch: number, nowSec: number): Now
   }
 }
 
-/** Compute the wall-clock unix second an item starts playing, given its index. */
+/**
+ * How far into the loop (seconds) an item starts, given its index. This is not
+ * a wall-clock time: use `airingsBetween` for that.
+ */
 export function itemStartSec(channel: Channel, itemIndex: number): number {
   let acc = 0
   for (let i = 0; i < itemIndex && i < channel.items.length; i++) {
@@ -162,13 +180,15 @@ export interface Airing {
 }
 
 /**
- * All airings of `channel` overlapping the window [fromSec, toSec], in
- * chronological order. The channel loops forever, so this walks loop
- * iterations. Deterministic and pure — safe to use for EPG rendering.
+ * All airings of `channel` overlapping the window from `fromSec` up to but not
+ * including `toSec`, in chronological order. An airing that ends exactly at
+ * `fromSec`, or starts exactly at `toSec`, is left out. The channel loops
+ * forever, so this walks loop iterations. Deterministic and pure — safe to use
+ * for EPG rendering. As with `nowPlaying`, a channel's own epoch wins.
  */
 export function airingsBetween(
   channel: Channel,
-  epoch: number,
+  docEpoch: number,
   fromSec: number,
   toSec: number,
   maxResults = 500,
@@ -176,6 +196,7 @@ export function airingsBetween(
   const loop = loopLengthSec(channel)
   if (loop <= 0 || channel.items.length === 0) return []
 
+  const epoch = channelEpoch(channel, docEpoch)
   const results: Airing[] = []
   const firstLoop = Math.floor((fromSec - epoch) / loop) - 1
   const lastLoop = Math.floor((toSec - epoch) / loop) + 1
@@ -197,13 +218,131 @@ export function airingsBetween(
   return results
 }
 
-export function isScheduleDoc(value: unknown): value is ScheduleDoc {
-  const doc = value as ScheduleDoc
+/**
+ * The epoch that keeps a channel steady when its line-up changes: whatever is
+ * on air at `nowSec` stays on air at the same point.
+ *
+ * Without this, adding or removing a single item moves the whole channel. The
+ * loop gets a different length, and that difference is multiplied by every
+ * loop played since the epoch.
+ *
+ * If the programme on air is gone from `newItems`, the one that took its place
+ * (or, failing that, the one that followed it) starts from the top at `nowSec`.
+ */
+export function reanchor(
+  oldChannel: Channel,
+  newItems: ScheduleItem[],
+  docEpoch: number,
+  nowSec: number,
+): number {
+  const now = Math.floor(nowSec)
+  const oldEpoch = channelEpoch(oldChannel, docEpoch)
+  const newLoop = loopLengthSec({ ...oldChannel, items: newItems })
+  if (newLoop <= 0) return oldEpoch
+  if (loopLengthSec(oldChannel) <= 0) return now
+
+  const playing = nowPlaying(oldChannel, docEpoch, now)
+  const { index, offsetSec } = resumePoint(oldChannel.items, newItems, playing)
+
+  let position = offsetSec
+  for (let i = 0; i < index; i++) position += newItems[i].durationSec
+
+  // Leave the epoch alone when it already gives the right answer.
+  if (loopOffsetSec(oldEpoch, newLoop, now) === position % newLoop) return oldEpoch
+  return Math.round(now - position)
+}
+
+/** Where in `newItems` to pick up, given what was playing in `oldItems`. */
+function resumePoint(
+  oldItems: ScheduleItem[],
+  newItems: ScheduleItem[],
+  playing: NowPlaying,
+): { index: number; offsetSec: number } {
+  const { item, itemIndex, offsetSec } = playing
+  const find = (wanted: ScheduleItem, near: number): number => {
+    const same = (i: ScheduleItem | undefined) => i?.kind === 'video' && i.id === wanted.id
+    return same(newItems[near]) ? near : newItems.findIndex(same)
+  }
+
+  if (item.kind === 'video') {
+    const index = find(item, itemIndex)
+    if (index >= 0) {
+      return offsetSec < newItems[index].durationSec
+        ? { index, offsetSec }
+        : { index: (index + 1) % newItems.length, offsetSec: 0 }
+    }
+  }
+
+  // Break ids are only positions, so a break is placed by the programme that
+  // ran before it. So is the slot of a programme that has gone.
+  let index = 0
+  for (let i = itemIndex - 1; i >= 0; i--) {
+    if (oldItems[i].kind !== 'video') continue
+    const before = find(oldItems[i], i)
+    if (before >= 0) {
+      index = (before + 1) % newItems.length
+      break
+    }
+  }
+  if (item.kind === 'break') {
+    const sameBreak = newItems[index].kind === 'break' && offsetSec < newItems[index].durationSec
+    return { index, offsetSec: sameBreak ? offsetSec : 0 }
+  }
+  // Go straight to a programme rather than to another break card.
+  while (newItems[index].kind === 'break' && index + 1 < newItems.length) index++
+  return { index, offsetSec: 0 }
+}
+
+/**
+ * Whether a value can be an epoch in unix seconds. The upper bound catches the
+ * usual mistake, milliseconds, which would put every channel at a random spot.
+ */
+export function isSaneEpoch(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 1e11
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isTier(value: unknown): value is Tier {
+  return value === 'clean' || value === 'grey'
+}
+
+function isScheduleItem(value: unknown): value is ScheduleItem {
   return (
-    !!doc &&
-    doc.schema === 1 &&
-    typeof doc.epoch === 'number' &&
-    Array.isArray(doc.channels) &&
-    doc.channels.every((c) => Array.isArray(c.items))
+    isRecord(value) &&
+    (value.kind === 'video' || value.kind === 'break') &&
+    typeof value.id === 'string' &&
+    typeof value.title === 'string' &&
+    typeof value.durationSec === 'number' &&
+    Number.isFinite(value.durationSec) &&
+    value.durationSec > 0 &&
+    isTier(value.tier)
+  )
+}
+
+function isChannel(value: unknown): value is Channel {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.number === 'number' &&
+    Number.isFinite(value.number) &&
+    isTier(value.tier) &&
+    (value.epoch === undefined || isSaneEpoch(value.epoch)) &&
+    Array.isArray(value.items) &&
+    value.items.every(isScheduleItem)
+  )
+}
+
+/** Strict check of a schedule document from the network or disk. Never throws. */
+export function isScheduleDoc(value: unknown): value is ScheduleDoc {
+  return (
+    isRecord(value) &&
+    value.schema === 1 &&
+    isSaneEpoch(value.epoch) &&
+    Array.isArray(value.channels) &&
+    value.channels.every(isChannel)
   )
 }
