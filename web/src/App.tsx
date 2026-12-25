@@ -3,11 +3,13 @@ import type { Channel, ScheduleDoc } from '@couchmayne/schedule'
 import { Guide } from './components/Guide'
 import { EpgGrid } from './components/EpgGrid'
 import { Player } from './components/Player'
+import { Standby } from './components/Standby'
 import { useOsd, usePictureMode } from './hooks/usePictureMode'
 import { channelIdentity } from './channels'
 import { headerClock } from './clock'
+import { watchSchedule } from './schedule-doc'
+import type { ScheduleWatcher } from './schedule-doc'
 
-const DATA_URL = '/data/channels.json'
 const SHOW_GREY_KEY = 'couchmayne-show-grey'
 const FAVORITES_KEY = 'couchmayne-favorites'
 const LAST_CHANNEL_KEY = 'couchmayne-last-channel'
@@ -15,26 +17,33 @@ const LAST_CHANNEL_KEY = 'couchmayne-last-channel'
 function useScheduleDoc() {
   const [doc, setDoc] = useState<ScheduleDoc | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const watcher = useRef<ScheduleWatcher>()
 
   useEffect(() => {
-    let cancelled = false
-    fetch(DATA_URL)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return res.json() as Promise<ScheduleDoc>
-      })
-      .then((d) => {
-        if (!cancelled) setDoc(d)
-      })
-      .catch((e: Error) => {
-        if (!cancelled) setError(e.message)
-      })
+    const w = watchSchedule({
+      onDoc: (d) => {
+        setDoc(d)
+        setError(null)
+      },
+      onError: setError,
+    })
+    watcher.current = w
+    const onVisible = () => {
+      if (!document.hidden) w.wake()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
-      cancelled = true
+      document.removeEventListener('visibilitychange', onVisible)
+      w.stop()
     }
   }, [])
 
-  return { doc, error }
+  const retry = useCallback(() => {
+    setError(null)
+    watcher.current?.retry()
+  }, [])
+
+  return { doc, error, retry }
 }
 
 function useFavorites() {
@@ -65,7 +74,7 @@ function useFavorites() {
 }
 
 export default function App() {
-  const { doc, error } = useScheduleDoc()
+  const { doc, error, retry } = useScheduleDoc()
   const { favorites, toggleFavorite } = useFavorites()
   const [showGrey, setShowGrey] = useState<boolean>(() => {
     try {
@@ -201,12 +210,15 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  if (error) {
+  if (error !== null) {
     return (
       <div className="boot">
-        <h1>CouchMayne</h1>
-        <p>Could not load the schedule ({error}).</p>
-        <p>Run <code>npm run curate</code> to generate <code>web/public/data/channels.json</code>.</p>
+        <Standby note="We can't get the channel guide right now." action="try again" onAction={retry} />
+        {import.meta.env.DEV && (
+          <p>
+            {error}. Run <code>npm run curate</code> to generate <code>web/public/data/channels.json</code>.
+          </p>
+        )}
       </div>
     )
   }
